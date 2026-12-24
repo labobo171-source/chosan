@@ -841,19 +841,14 @@
     </div>
 
     <script>
-        // Sample Persian/Classic Playlist
-        const playlist = [
-            { title: "10 Sharab", artist: "Moein - GahMusic.com", duration: 239, currentTime: 112, fav: true, url: null },
-            { title: "Koohestan", artist: "Siavash Ghomayshi", duration: 268, currentTime: 0, fav: false, url: null },
-            { title: "Parandeh", artist: "Ebi - Classic Collection", duration: 254, currentTime: 0, fav: true, url: null },
-            { title: "Shab-e Mahtab", artist: "Hayedeh - Nostalgia", duration: 302, currentTime: 0, fav: false, url: null }
-        ];
+        // The library is populated from the phone's audio collection.
+        const playlist = [];
 
         let currentTrackIdx = 0;
         let isPlaying = true; // Starts in playing visual state matching screenshot
         let isRepeatAll = true;
         let isShuffle = true;
-        let simulatedTime = playlist[0].currentTime;
+        let simulatedTime = 0;
         let isUsingRealAudio = false;
         let isDraggingRing = false;
 
@@ -1373,10 +1368,59 @@
         }
 
         // Start App
+        window.onAndroidAudioPermission = function(granted) {
+            if (!granted) showToast('برای نمایش آهنگ‌های گوشی، دسترسی فایل‌های صوتی را فعال کنید');
+        };
+
+        // Receives the complete MediaStore library; content URIs are kept as native audio sources.
+        window.onAndroidAudioLibrary = function(items) {
+            const current = playlist[currentTrackIdx] || null;
+            const currentUri = current && current.androidUri;
+            const previousByUri = new Map(
+                playlist.filter(track => track.androidUri).map(track => [track.androidUri, track])
+            );
+            const mediaTracks = (Array.isArray(items) ? items : []).map(item => {
+                const previous = previousByUri.get(item.uri);
+                return {
+                    title: item.title || 'بدون عنوان',
+                    artist: item.artist && item.artist !== '<unknown>' ? item.artist : 'ناشناخته',
+                    duration: Number(item.duration) || 0,
+                    currentTime: 0,
+                    fav: previous ? previous.fav : false,
+                    url: item.uri,
+                    androidUri: item.uri,
+                    mediaStore: true
+                };
+            });
+            const otherTracks = playlist.filter(track => !track.mediaStore);
+            playlist.splice(0, playlist.length, ...mediaTracks, ...otherTracks);
+
+            if (!playlist.length) {
+                loadTrack(0, false);
+                return;
+            }
+            const nextCurrent = currentUri
+                ? playlist.findIndex(track => track.androidUri === currentUri)
+                : -1;
+            if (nextCurrent >= 0) {
+                currentTrackIdx = nextCurrent;
+                renderLists();
+            } else if (!current) {
+                loadTrack(0, false);
+            } else {
+                const retainedIndex = playlist.indexOf(current);
+                if (retainedIndex >= 0) currentTrackIdx = retainedIndex;
+                renderLists();
+            }
+        };
+
         window.onload = () => {
-            updateProgressUI(simulatedTime, playlist[0].duration);
+            loadTrack(0, false);
             renderLists();
             requestAnimationFrame(animate);
+            if (window.AndroidMedia && typeof window.AndroidMedia.requestPermissionAndScan === 'function') {
+                window.AndroidMedia.requestPermissionAndScan();
+            }
         };
     </script>
 </body>
