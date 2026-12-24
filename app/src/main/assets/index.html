@@ -1184,6 +1184,10 @@
             isPlaying = !!playing;
             updatePlayIcon();
         };
+        let nativeSpectrumData = null;
+        window.onNativeAudioSpectrum = function(levels) {
+            if (Array.isArray(levels)) nativeSpectrumData = levels;
+        };
         window.onNativeAudioProgress = function(positionMs, durationMs) {
             if (!isNativeAudio) return;
             const position = Math.max(0, positionMs / 1000);
@@ -1430,7 +1434,8 @@
 
             // Equalizer Heights
             const animEnabled = document.getElementById('eqAnimToggle').checked;
-            const useRealData = isUsingRealAudio && analyser && isPlaying && animEnabled;
+            const useNativeSpectrum = isNativeAudio && nativeSpectrumData && isPlaying && animEnabled;
+            const useRealData = !isNativeAudio && isUsingRealAudio && analyser && isPlaying && animEnabled;
             if (useRealData) analyser.getByteFrequencyData(dataArray);
 
             for (let i = 0; i < BAR_COUNT; i++) {
@@ -1439,7 +1444,10 @@
                 let h = 10;
 
                 if (isPlaying && animEnabled) {
-                    if (useRealData) {
+                    if (useNativeSpectrum) {
+                        const val = Math.max(0, Math.min(100, nativeSpectrumData[i] || 0)) / 100;
+                        h = 10 + val * 78 * (0.45 + centerWeight * 0.65);
+                    } else if (useRealData) {
                         const val = dataArray[i % dataArray.length] / 255;
                         h = 10 + val * 78 * (0.45 + centerWeight * 0.65);
                     } else {
