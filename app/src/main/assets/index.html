@@ -967,7 +967,7 @@
                 simulatedTime = 0;
                 updateProgressUI(0, track.duration);
                 isPlaying = !!autoPlay;
-                if (autoPlay) window.AndroidMedia.play(track.androidUri);
+                if (autoPlay) window.AndroidMedia.play(track.androidUri, track.title, track.artist);
                 else window.AndroidMedia.pause();
             } else if (track.url) {
                 if (isNativeAudio && window.AndroidMedia && typeof window.AndroidMedia.stop === 'function') window.AndroidMedia.stop();
