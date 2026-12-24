@@ -931,6 +931,8 @@
         // Load Track Info
         function loadTrack(idx, autoPlay = true) {
             if (!playlist.length) {
+                if (window.AndroidMedia && typeof window.AndroidMedia.stop === 'function') window.AndroidMedia.stop();
+                isNativeAudio = false;
                 currentTrackIdx = 0;
                 isPlaying = false;
                 isUsingRealAudio = false;
@@ -965,6 +967,7 @@
                 if (autoPlay) window.AndroidMedia.play(track.androidUri);
                 else window.AndroidMedia.pause();
             } else if (track.url) {
+                if (isNativeAudio && window.AndroidMedia && typeof window.AndroidMedia.stop === 'function') window.AndroidMedia.stop();
                 isNativeAudio = false;
                 isUsingRealAudio = true;
                 realAudio.src = track.url;
@@ -978,6 +981,7 @@
                     isPlaying = false;
                 }
             } else {
+                if (isNativeAudio && window.AndroidMedia && typeof window.AndroidMedia.stop === 'function') window.AndroidMedia.stop();
                 isNativeAudio = false;
                 isUsingRealAudio = false;
                 realAudio.pause();
