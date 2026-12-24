@@ -850,6 +850,7 @@
         let isShuffle = true;
         let simulatedTime = 0;
         let isUsingRealAudio = false;
+        let isNativeAudio = false;
         let isDraggingRing = false;
 
         // DOM Elements
@@ -953,19 +954,34 @@
             heartIcon.classList.toggle('heart-active', track.fav);
             heartIcon.style.color = track.fav ? '#ff2a5f' : '#8da2cc';
 
-            if (track.url) {
+            if (track.androidUri && window.AndroidMedia) {
+                isNativeAudio = true;
+                isUsingRealAudio = true;
+                realAudio.pause();
+                realAudio.removeAttribute('src');
+                simulatedTime = 0;
+                updateProgressUI(0, track.duration);
+                isPlaying = !!autoPlay;
+                if (autoPlay) window.AndroidMedia.play(track.androidUri);
+                else window.AndroidMedia.pause();
+            } else if (track.url) {
+                isNativeAudio = false;
                 isUsingRealAudio = true;
                 realAudio.src = track.url;
                 realAudio.currentTime = 0;
                 if (autoPlay) {
                     setupAudioContext();
-                    realAudio.play().catch(() => {});
-                    isPlaying = true;
+                    realAudio.play().then(() => { isPlaying = true; updatePlayIcon(); })
+                        .catch(() => { isPlaying = false; updatePlayIcon(); showToast('پخش این فایل ممکن نشد'); });
+                } else {
+                    realAudio.pause();
+                    isPlaying = false;
                 }
             } else {
+                isNativeAudio = false;
                 isUsingRealAudio = false;
                 realAudio.pause();
-                simulatedTime = idx === 0 && track.currentTime === 112 ? 112 : 0;
+                simulatedTime = 0;
                 updateProgressUI(simulatedTime, track.duration);
                 isPlaying = autoPlay;
             }
@@ -1031,14 +1047,27 @@
             document.getElementById('volVal').textContent = val + '%';
             if (gainNode) gainNode.gain.value = val / 100;
             realAudio.volume = val / 100;
+            if (isNativeAudio && window.AndroidMedia) window.AndroidMedia.setVolume(val / 100);
         };
 
         // Play/Pause Toggle
         playPauseBtn.addEventListener('click', () => {
-            isPlaying = !isPlaying;
-            if (isUsingRealAudio) {
-                setupAudioContext();
-                isPlaying ? realAudio.play().catch(()=>{}) : realAudio.pause();
+            if (!playlist.length) { showToast('ابتدا یک آهنگ انتخاب کنید'); return; }
+            if (isNativeAudio && window.AndroidMedia) {
+                if (isPlaying) window.AndroidMedia.pause();
+                else window.AndroidMedia.resume();
+                isPlaying = !isPlaying;
+            } else if (isUsingRealAudio) {
+                if (isPlaying) {
+                    realAudio.pause();
+                    isPlaying = false;
+                } else {
+                    setupAudioContext();
+                    realAudio.play().then(() => { isPlaying = true; updatePlayIcon(); })
+                        .catch(() => { isPlaying = false; updatePlayIcon(); showToast('پخش آهنگ انجام نشد'); });
+                }
+            } else {
+                isPlaying = !isPlaying;
             }
             updatePlayIcon();
         });
@@ -1083,14 +1112,7 @@
 
         // Share Button
         document.getElementById('shareBtn').addEventListener('click', () => {
-            const text = `${playlist[currentTrackIdx].title} - ${playlist[currentTrackIdx].artist}`;
-            const temp = document.createElement('textarea');
-            temp.value = text;
-            document.body.appendChild(temp);
-            temp.select();
-            try { document.execCommand('copy'); } catch (e) {}
-            document.body.removeChild(temp);
-            showToast('نام و لینک آهنگ کپی شد!');
+            shareTrack(currentTrackIdx);
         });
 
         // Audio Effects Pill Buttons
@@ -1127,14 +1149,36 @@
 
         // Sync real audio time
         realAudio.addEventListener('timeupdate', () => {
-            if (!isDraggingRing && isUsingRealAudio && realAudio.duration) {
+            if (!isNativeAudio && !isDraggingRing && isUsingRealAudio && realAudio.duration) {
                 playlist[currentTrackIdx].duration = realAudio.duration;
                 updateProgressUI(realAudio.currentTime, realAudio.duration);
             }
         });
         realAudio.addEventListener('ended', () => {
-            document.getElementById('nextBtn').click();
+            if (!isNativeAudio) document.getElementById('nextBtn').click();
         });
+
+        window.onNativeAudioState = function(playing) {
+            isPlaying = !!playing;
+            updatePlayIcon();
+        };
+        window.onNativeAudioProgress = function(positionMs, durationMs) {
+            if (!isNativeAudio) return;
+            const position = Math.max(0, positionMs / 1000);
+            const duration = Math.max(0, durationMs / 1000);
+            if (duration > 0) playlist[currentTrackIdx].duration = duration;
+            updateProgressUI(position, duration);
+        };
+        window.onNativeAudioEnded = function() {
+            isPlaying = false;
+            updatePlayIcon();
+            document.getElementById('nextBtn').click();
+        };
+        window.onNativeAudioError = function() {
+            isPlaying = false;
+            updatePlayIcon();
+            showToast('این آهنگ قابل پخش نیست یا دسترسی آن وجود ندارد');
+        };
 
         // Interactive Circular Ring Scrubbing
         function seekFromPointer(e) {
@@ -1148,7 +1192,9 @@
             const ratio = angle / (2 * Math.PI);
             const total = isUsingRealAudio && realAudio.duration ? realAudio.duration : playlist[currentTrackIdx].duration;
             const newTime = ratio * total;
-            if (isUsingRealAudio && realAudio.duration) {
+            if (isNativeAudio && window.AndroidMedia) {
+                window.AndroidMedia.seekTo(Math.round(newTime * 1000));
+            } else if (isUsingRealAudio && realAudio.duration) {
                 realAudio.currentTime = newTime;
             } else {
                 simulatedTime = newTime;
@@ -1243,7 +1289,9 @@
             if (!track) return;
             const shareData = { title: track.title, text: `${track.title} - ${track.artist}` };
             try {
-                if (window.AndroidShare && typeof window.AndroidShare.shareText === 'function') {
+                if (window.AndroidShare && track.androidUri && typeof window.AndroidShare.shareTrack === 'function') {
+                    window.AndroidShare.shareTrack(track.androidUri, track.title, track.artist);
+                } else if (window.AndroidShare && typeof window.AndroidShare.shareText === 'function') {
                     window.AndroidShare.shareText(shareData.text);
                 } else if (navigator.share) {
                     await navigator.share(shareData);
