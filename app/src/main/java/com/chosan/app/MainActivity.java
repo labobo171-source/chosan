@@ -11,6 +11,7 @@ import android.content.pm.PackageManager;
 import android.database.ContentObserver;
 import android.database.Cursor;
 import android.media.AudioAttributes;
+import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.media.audiofx.Virtualizer;
 import android.net.Uri;
@@ -34,6 +35,7 @@ public class MainActivity extends Activity {
     private ContentObserver audioObserver;
     private MediaPlayer nativePlayer;
     private Virtualizer spatializer;
+    private AudioManager audioManager;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean pageReady = false;
     private float playerVolume = 1f;
@@ -76,6 +78,7 @@ public class MainActivity extends Activity {
                 catch (Exception e) { filePathCallback = null; return false; }
             }
         });
+        audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         setContentView(webView);
         IntentFilter mediaFilter = new IntentFilter(PlaybackNotificationService.ACTION_CONTROL);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaControlReceiver, mediaFilter, Context.RECEIVER_NOT_EXPORTED);
@@ -150,6 +153,24 @@ public class MainActivity extends Activity {
         currentArtist = artist == null ? "در حال پخش" : artist;
         releaseNativePlayer();
         try {
+            if (audioManager != null) {
+                if (Build.VERSION.SDK_INT >= 26) {
+                    android.media.AudioFocusRequest focusRequest = new android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                            .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                            .setOnAudioFocusChangeListener(change -> {
+                                if (nativePlayer == null) return;
+                                try {
+                                    if (change == AudioManager.AUDIOFOCUS_GAIN) nativePlayer.setVolume(playerVolume, playerVolume);
+                                    else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) nativePlayer.setVolume(0.25f, 0.25f);
+                                    else if (change < 0) nativePlayer.setVolume(0f, 0f);
+                                } catch (Exception ignored) {}
+                            }).build();
+                    audioManager.requestAudioFocus(focusRequest);
+                } else {
+                    audioManager.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+                }
+            }
             nativePlayer = new MediaPlayer();
             nativePlayer.setWakeMode(this, android.os.PowerManager.PARTIAL_WAKE_LOCK);
             nativePlayer.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
@@ -157,8 +178,8 @@ public class MainActivity extends Activity {
             nativePlayer.setVolume(playerVolume, playerVolume);
             nativePlayer.setDataSource(this, Uri.parse(uriText));
             nativePlayer.setOnPreparedListener(mp -> {
+                mp.setVolume(playerVolume, playerVolume);
                 mp.start();
-                applySpatialEffect();
                 updatePlaybackNotification(true);
                 runJs("window.onNativeAudioState && window.onNativeAudioState(true);");
                 handler.post(progressRunnable);
@@ -205,12 +226,16 @@ public class MainActivity extends Activity {
     }
     private void updatePlaybackNotification(boolean playing) {
         if (nativePlayer == null) return;
+        try {
         Intent intent = new Intent(this, PlaybackNotificationService.class);
         intent.setAction(PlaybackNotificationService.ACTION_UPDATE);
         intent.putExtra(PlaybackNotificationService.EXTRA_TITLE, currentTitle);
         intent.putExtra(PlaybackNotificationService.EXTRA_ARTIST, currentArtist);
         intent.putExtra(PlaybackNotificationService.EXTRA_PLAYING, playing);
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent); else startService(intent);
+        } catch (RuntimeException error) {
+            android.util.Log.e("AYDIN", "Could not start media notification", error);
+        }
     }
     public class MediaBridge {
         @JavascriptInterface public void requestPermissionAndScan() {
@@ -233,7 +258,13 @@ public class MainActivity extends Activity {
             if (nativePlayer != null) try { nativePlayer.seekTo(Math.max(0, ms)); } catch (IllegalStateException ignored) {}
         }); }
         @JavascriptInterface public void setSpatialEffect(String mode, int strength) {
-            runOnUiThread(() -> { spatialMode = mode == null ? "off" : mode; spatialStrength = Math.max(0, Math.min(1000, strength)); applySpatialEffect(); });
+            runOnUiThread(() -> {
+                spatialMode = "off";
+                if (spatializer != null) {
+                    try { spatializer.setEnabled(false); spatializer.release(); } catch (Exception ignored) {}
+                    spatializer = null;
+                }
+            });
         }
         @JavascriptInterface public void setVolume(float value) {
             playerVolume = Math.max(0f, Math.min(1f, value));
