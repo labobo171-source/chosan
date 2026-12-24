@@ -9,6 +9,7 @@ import android.database.ContentObserver;
 import android.database.Cursor;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
+import android.media.audiofx.Virtualizer;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -29,6 +30,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> filePathCallback;
     private ContentObserver audioObserver;
     private MediaPlayer nativePlayer;
+    private Virtualizer spatializer;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean pageReady = false;
     private float playerVolume = 1f;
@@ -119,6 +121,10 @@ public class MainActivity extends Activity {
             nativePlayer.release();
             nativePlayer = null;
         }
+        if (spatializer != null) {
+            try { spatializer.setEnabled(false); spatializer.release(); } catch (Exception ignored) {}
+            spatializer = null;
+        }
     }
     private void playNative(String uriText) {
         releaseNativePlayer();
@@ -130,6 +136,8 @@ public class MainActivity extends Activity {
             nativePlayer.setDataSource(this, Uri.parse(uriText));
             nativePlayer.setOnPreparedListener(mp -> {
                 mp.start();
+                applySpatialEffect();
+                updatePlaybackNotification(true);
                 runJs("window.onNativeAudioState && window.onNativeAudioState(true);");
                 handler.post(progressRunnable);
             });
@@ -160,6 +168,28 @@ public class MainActivity extends Activity {
         }
     };
 
+    private String spatialMode = "speakers";
+    private int spatialStrength = 1000;
+    private void applySpatialEffect() {
+        if (nativePlayer == null) return;
+        try {
+            if (spatializer != null) { spatializer.setEnabled(false); spatializer.release(); spatializer = null; }
+            if (!"off".equals(spatialMode)) {
+                spatializer = new Virtualizer(0, nativePlayer.getAudioSessionId());
+                if (spatializer.getStrengthSupported()) spatializer.setStrength((short)Math.max(0, Math.min(1000, spatialStrength)));
+                spatializer.setEnabled(true);
+            }
+        } catch (Exception ignored) { spatializer = null; }
+    }
+    private void updatePlaybackNotification(boolean playing) {
+        if (nativePlayer == null) return;
+        Intent intent = new Intent(this, PlaybackNotificationService.class);
+        intent.setAction(PlaybackNotificationService.ACTION_UPDATE);
+        intent.putExtra(PlaybackNotificationService.EXTRA_TITLE, "AYDIN Music Player");
+        intent.putExtra(PlaybackNotificationService.EXTRA_ARTIST, "در حال پخش");
+        intent.putExtra(PlaybackNotificationService.EXTRA_PLAYING, playing);
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent); else startService(intent);
+    }
     public class MediaBridge {
         @JavascriptInterface public void requestPermissionAndScan() {
             runOnUiThread(() -> {
@@ -168,17 +198,21 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void play(String uri) { runOnUiThread(() -> playNative(uri)); }
-        @JavascriptInterface public void stop() { runOnUiThread(() -> releaseNativePlayer()); }
+        @JavascriptInterface public void stop() { runOnUiThread(() -> { releaseNativePlayer(); stopService(new Intent(MainActivity.this, PlaybackNotificationService.class)); }); }
         @JavascriptInterface public void pause() { runOnUiThread(() -> {
             if (nativePlayer != null && nativePlayer.isPlaying()) nativePlayer.pause();
+            updatePlaybackNotification(false);
             handler.removeCallbacks(progressRunnable);
         }); }
         @JavascriptInterface public void resume() { runOnUiThread(() -> {
-            if (nativePlayer != null) try { nativePlayer.start(); handler.post(progressRunnable); } catch (IllegalStateException ignored) {}
+            if (nativePlayer != null) try { nativePlayer.start(); updatePlaybackNotification(true); handler.post(progressRunnable); } catch (IllegalStateException ignored) {}
         }); }
         @JavascriptInterface public void seekTo(int ms) { runOnUiThread(() -> {
             if (nativePlayer != null) try { nativePlayer.seekTo(Math.max(0, ms)); } catch (IllegalStateException ignored) {}
         }); }
+        @JavascriptInterface public void setSpatialEffect(String mode, int strength) {
+            runOnUiThread(() -> { spatialMode = mode == null ? "off" : mode; spatialStrength = Math.max(0, Math.min(1000, strength)); applySpatialEffect(); });
+        }
         @JavascriptInterface public void setVolume(float value) {
             playerVolume = Math.max(0f, Math.min(1f, value));
             runOnUiThread(() -> { if (nativePlayer != null) nativePlayer.setVolume(playerVolume, playerVolume); });
