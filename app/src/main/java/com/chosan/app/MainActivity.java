@@ -1,19 +1,46 @@
 package com.chosan.app;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.ContentUris;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.database.ContentObserver;
+import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.MediaStore;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
-import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 4102;
+    private static final int AUDIO_PERMISSION_REQUEST = 4103;
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
+    private ContentObserver audioObserver;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean pageReady = false;
+
+    private String audioPermission() {
+        return Build.VERSION.SDK_INT >= 33
+                ? Manifest.permission.READ_MEDIA_AUDIO
+                : Manifest.permission.READ_EXTERNAL_STORAGE;
+    }
+
+    private boolean hasAudioPermission() {
+        return Build.VERSION.SDK_INT < 23
+                || checkSelfPermission(audioPermission()) == PackageManager.PERMISSION_GRANTED;
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -21,8 +48,14 @@ public class MainActivity extends Activity {
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
         webView.getSettings().setAllowFileAccess(true);
+        webView.getSettings().setAllowContentAccess(true);
         webView.addJavascriptInterface(new ShareBridge(), "AndroidShare");
-        webView.setWebViewClient(new WebViewClient());
+        webView.addJavascriptInterface(new MediaBridge(), "AndroidMedia");
+        webView.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                pageReady = true;
+            }
+        });
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView view,
@@ -46,6 +79,107 @@ public class MainActivity extends Activity {
         });
         setContentView(webView);
         webView.loadUrl("file:///android_asset/index.html");
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (webView != null && pageReady && hasAudioPermission()) {
+            handler.postDelayed(this::scanAudioLibrary, 250);
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == AUDIO_PERMISSION_REQUEST) {
+            if (hasAudioPermission()) {
+                registerAudioObserver();
+                scanAudioLibrary();
+            } else {
+                runJs("window.onAndroidAudioPermission && window.onAndroidAudioPermission(false);");
+            }
+        }
+    }
+
+    private void runJs(String script) {
+        if (webView != null && pageReady) webView.post(() -> webView.evaluateJavascript(script, null));
+    }
+
+    private void registerAudioObserver() {
+        if (audioObserver != null) return;
+        audioObserver = new ContentObserver(handler) {
+            @Override public void onChange(boolean selfChange, Uri uri) {
+                handler.removeCallbacks(scanRunnable);
+                handler.postDelayed(scanRunnable, 700);
+            }
+        };
+        getContentResolver().registerContentObserver(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, audioObserver);
+    }
+
+    private final Runnable scanRunnable = this::scanAudioLibrary;
+
+    private void scanAudioLibrary() {
+        if (!hasAudioPermission() || webView == null || !pageReady) return;
+        JSONArray tracks = new JSONArray();
+        String[] projection = {
+                MediaStore.Audio.Media._ID,
+                MediaStore.Audio.Media.TITLE,
+                MediaStore.Audio.Media.ARTIST,
+                MediaStore.Audio.Media.DURATION
+        };
+        try (Cursor cursor = getContentResolver().query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                projection, MediaStore.Audio.Media.IS_MUSIC + "!=0",
+                null, MediaStore.Audio.Media.DATE_ADDED + " DESC")) {
+            if (cursor != null) {
+                int idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID);
+                int titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE);
+                int artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST);
+                int durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION);
+                while (cursor.moveToNext()) {
+                    long id = cursor.getLong(idCol);
+                    Uri uri = ContentUris.withAppendedId(
+                            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id);
+                    JSONObject item = new JSONObject();
+                    item.put("uri", uri.toString());
+                    item.put("title", cursor.getString(titleCol) == null ? "بدون عنوان" : cursor.getString(titleCol));
+                    item.put("artist", cursor.getString(artistCol) == null ? "ناشناخته" : cursor.getString(artistCol));
+                    item.put("duration", Math.max(0, cursor.getLong(durationCol) / 1000));
+                    tracks.put(item);
+                }
+            }
+            runJs("window.onAndroidAudioLibrary && window.onAndroidAudioLibrary(" + tracks.toString() + ");");
+            runJs("window.onAndroidAudioPermission && window.onAndroidAudioPermission(true);");
+            registerAudioObserver();
+        } catch (Exception e) {
+            runJs("window.onAndroidAudioLibrary && window.onAndroidAudioLibrary([]);");
+        }
+    }
+
+    public class MediaBridge {
+        @JavascriptInterface
+        public void requestPermissionAndScan() {
+            runOnUiThread(() -> {
+                if (hasAudioPermission()) {
+                    registerAudioObserver();
+                    scanAudioLibrary();
+                } else if (Build.VERSION.SDK_INT >= 23) {
+                    requestPermissions(new String[]{audioPermission()}, AUDIO_PERMISSION_REQUEST);
+                }
+            });
+        }
+    }
+
+    public class ShareBridge {
+        @JavascriptInterface
+        public void shareText(String text) {
+            runOnUiThread(() -> {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_TEXT, text == null ? "" : text);
+                startActivity(Intent.createChooser(send, "اشتراک‌گذاری آهنگ"));
+            });
+        }
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -72,28 +206,19 @@ public class MainActivity extends Activity {
         }
     }
 
-    public class ShareBridge {
-        @JavascriptInterface
-        public void shareText(String text) {
-            runOnUiThread(() -> {
-                Intent send = new Intent(Intent.ACTION_SEND);
-                send.setType("text/plain");
-                send.putExtra(Intent.EXTRA_TEXT, text == null ? "" : text);
-                startActivity(Intent.createChooser(send, "اشتراک‌گذاری آهنگ"));
-            });
-        }
-    }
-
     private void persistReadPermission(Uri uri, int flags) {
         if ((flags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0
                 && (flags & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
             try {
-                getContentResolver().takePersistableUriPermission(
-                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            } catch (SecurityException ignored) {
-                // Some document providers grant temporary access only.
-            }
+                getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (SecurityException ignored) {}
         }
+    }
+
+    @Override protected void onDestroy() {
+        if (audioObserver != null) getContentResolver().unregisterContentObserver(audioObserver);
+        handler.removeCallbacksAndMessages(null);
+        super.onDestroy();
     }
 
     @Override public void onBackPressed() {
