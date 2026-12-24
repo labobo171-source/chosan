@@ -168,6 +168,7 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void play(String uri) { runOnUiThread(() -> playNative(uri)); }
+        @JavascriptInterface public void stop() { runOnUiThread(() -> releaseNativePlayer()); }
         @JavascriptInterface public void pause() { runOnUiThread(() -> {
             if (nativePlayer != null && nativePlayer.isPlaying()) nativePlayer.pause();
             handler.removeCallbacks(progressRunnable);
