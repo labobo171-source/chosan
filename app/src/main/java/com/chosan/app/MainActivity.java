@@ -14,6 +14,7 @@ import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.media.audiofx.Virtualizer;
+import android.media.audiofx.Equalizer;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -35,6 +36,7 @@ public class MainActivity extends Activity {
     private ContentObserver audioObserver;
     private MediaPlayer nativePlayer;
     private Virtualizer spatializer;
+    private Equalizer equalizer;
     private AudioManager audioManager;
     private android.media.AudioFocusRequest audioFocusRequest;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -164,6 +166,10 @@ public class MainActivity extends Activity {
             try { spatializer.setEnabled(false); spatializer.release(); } catch (Exception ignored) {}
             spatializer = null;
         }
+        if (equalizer != null) {
+            try { equalizer.setEnabled(false); equalizer.release(); } catch (Exception ignored) {}
+            equalizer = null;
+        }
     }
     private void playNative(String uriText, String title, String artist) {
         currentTitle = title == null ? "AYDIN Music Player" : title;
@@ -191,6 +197,8 @@ public class MainActivity extends Activity {
                 try {
                     mp.setVolume(playerVolume, playerVolume);
                     mp.start();
+                    applySpatialEffect();
+                    applyEqualizer();
                     updatePlaybackNotification(true);
                     runJs("window.onNativeAudioState && window.onNativeAudioState(true);");
                     handler.post(progressRunnable);
@@ -229,6 +237,7 @@ public class MainActivity extends Activity {
 
     private String spatialMode = "speakers";
     private int spatialStrength = 1000;
+    private int bassDb = 4, midDb = 1, trebleDb = 6;
     private void applySpatialEffect() {
         if (nativePlayer == null) return;
         try {
@@ -238,7 +247,24 @@ public class MainActivity extends Activity {
                 if (spatializer.getStrengthSupported()) spatializer.setStrength((short)Math.max(0, Math.min(1000, spatialStrength)));
                 spatializer.setEnabled(true);
             }
-        } catch (Exception ignored) { spatializer = null; }
+        } catch (Exception error) { android.util.Log.w("AYDIN", "Spatial effect unavailable", error); spatializer = null; }
+    }
+    private void applyEqualizer() {
+        if (nativePlayer == null) return;
+        try {
+            if (equalizer != null) { equalizer.setEnabled(false); equalizer.release(); equalizer = null; }
+            equalizer = new Equalizer(0, nativePlayer.getAudioSessionId());
+            short bands = equalizer.getNumberOfBands();
+            if (bands > 0) {
+                short[] range = equalizer.getBandLevelRange();
+                for (short band = 0; band < bands; band++) {
+                    int center = equalizer.getCenterFreq(band) / 1000;
+                    int db = center <= 250 ? bassDb : (center <= 2500 ? midDb : trebleDb);
+                    equalizer.setBandLevel(band, (short)Math.max(range[0], Math.min(range[1], db * 100)));
+                }
+            }
+            equalizer.setEnabled(true);
+        } catch (Exception error) { android.util.Log.w("AYDIN", "Equalizer unavailable", error); equalizer = null; }
     }
     private void updatePlaybackNotification(boolean playing) {
         if (nativePlayer == null) return;
@@ -275,11 +301,17 @@ public class MainActivity extends Activity {
         }); }
         @JavascriptInterface public void setSpatialEffect(String mode, int strength) {
             runOnUiThread(() -> {
-                spatialMode = "off";
-                if (spatializer != null) {
-                    try { spatializer.setEnabled(false); spatializer.release(); } catch (Exception ignored) {}
-                    spatializer = null;
-                }
+                spatialMode = mode == null ? "off" : mode;
+                spatialStrength = Math.max(0, Math.min(1000, strength));
+                applySpatialEffect();
+            });
+        }
+        @JavascriptInterface public void setEqualizer(int bass, int mid, int treble) {
+            runOnUiThread(() -> {
+                bassDb = Math.max(-10, Math.min(12, bass));
+                midDb = Math.max(-10, Math.min(12, mid));
+                trebleDb = Math.max(-10, Math.min(12, treble));
+                applyEqualizer();
             });
         }
         @JavascriptInterface public void setVolume(float value) {
