@@ -125,8 +125,22 @@ public class MainActivity extends Activity {
         getContentResolver().registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, audioObserver);
     }
     private final Runnable scanRunnable = this::scanAudioLibrary;
+    private void sendCachedAudioLibrary() {
+        if (webView == null || !pageReady) return;
+        android.content.SharedPreferences prefs = getSharedPreferences("audio_library_cache", MODE_PRIVATE);
+        String cached = prefs.getString("tracks", null);
+        if (cached != null) {
+            try {
+                JSONArray tracks = new JSONArray(cached);
+                runJs("window.onAndroidAudioLibrary && window.onAndroidAudioLibrary(" + tracks + ");");
+            } catch (Exception ignored) {}
+        }
+    }
+
     private void scanAudioLibrary() {
         if (!hasAudioPermission() || webView == null || !pageReady) return;
+        // Render the last known library immediately; refresh it from MediaStore in the background.
+        sendCachedAudioLibrary();
         JSONArray tracks = new JSONArray();
         String[] projection = {MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION};
         try (Cursor cursor = getContentResolver().query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, projection,
@@ -146,10 +160,16 @@ public class MainActivity extends Activity {
                     tracks.put(item);
                 }
             }
+            getSharedPreferences("audio_library_cache", MODE_PRIVATE).edit()
+                    .putString("tracks", tracks.toString()).apply();
             runJs("window.onAndroidAudioLibrary && window.onAndroidAudioLibrary(" + tracks + ");");
             runJs("window.onAndroidAudioPermission && window.onAndroidAudioPermission(true);");
             registerAudioObserver();
-        } catch (Exception e) { runJs("window.onAndroidAudioLibrary && window.onAndroidAudioLibrary([]);"); }
+        } catch (Exception e) {
+            // Keep the last good cache if MediaStore is temporarily unavailable.
+            sendCachedAudioLibrary();
+            android.util.Log.w("AYDIN", "Audio library scan failed", e);
+        }
     }
 
     private void releaseNativePlayer() {
