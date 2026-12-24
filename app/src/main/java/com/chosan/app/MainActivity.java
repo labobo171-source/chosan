@@ -37,6 +37,9 @@ public class MainActivity extends Activity {
     private Virtualizer spatializer;
     private AudioManager audioManager;
     private android.media.AudioFocusRequest audioFocusRequest;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean pageReady = false;
+    private float playerVolume = 1f;
     private final AudioManager.OnAudioFocusChangeListener audioFocusListener = change -> {
         if (nativePlayer == null) return;
         try {
@@ -45,9 +48,6 @@ public class MainActivity extends Activity {
             else if (change < 0) nativePlayer.setVolume(0f, 0f);
         } catch (Exception ignored) {}
     };
-    private final Handler handler = new Handler(Looper.getMainLooper());
-    private boolean pageReady = false;
-    private float playerVolume = 1f;
     private String currentTitle = "AYDIN Music Player", currentArtist = "در حال پخش";
     private final BroadcastReceiver mediaControlReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
