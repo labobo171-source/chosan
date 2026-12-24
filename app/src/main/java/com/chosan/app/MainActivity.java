@@ -151,6 +151,7 @@ public class MainActivity extends Activity {
         releaseNativePlayer();
         try {
             nativePlayer = new MediaPlayer();
+            nativePlayer.setWakeMode(this, android.os.PowerManager.PARTIAL_WAKE_LOCK);
             nativePlayer.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
             nativePlayer.setVolume(playerVolume, playerVolume);
