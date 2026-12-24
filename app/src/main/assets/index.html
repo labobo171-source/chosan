@@ -1047,10 +1047,15 @@
         }
 
         window.updateFilter = function(type, val) {
-            if (!audioCtx) return;
-            if (type === 'bass') bassFilter.gain.value = Number(val);
-            if (type === 'mid') midFilter.gain.value = Number(val);
-            if (type === 'treble') trebleFilter.gain.value = Number(val);
+            if (audioCtx) {
+                if (type === 'bass') bassFilter.gain.value = Number(val);
+                if (type === 'mid') midFilter.gain.value = Number(val);
+                if (type === 'treble') trebleFilter.gain.value = Number(val);
+            }
+            const sliders = document.querySelectorAll('#overlay-eq input[type="range"]');
+            if (window.AndroidMedia && AndroidMedia.setEqualizer && sliders.length >= 3) {
+                AndroidMedia.setEqualizer(Number(sliders[0].value), Number(sliders[1].value), Number(sliders[2].value));
+            }
         };
         window.updateVolume = function(val) {
             document.getElementById('volVal').textContent = val + '%';
