@@ -15,6 +15,7 @@ import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.media.audiofx.Virtualizer;
 import android.media.audiofx.Equalizer;
+import android.media.audiofx.Visualizer;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -37,6 +38,8 @@ public class MainActivity extends Activity {
     private MediaPlayer nativePlayer;
     private Virtualizer spatializer;
     private Equalizer equalizer;
+    private Visualizer visualizer;
+    private static final int VISUALIZER_PERMISSION_REQUEST = 4105;
     private AudioManager audioManager;
     private android.media.AudioFocusRequest audioFocusRequest;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -55,7 +58,8 @@ public class MainActivity extends Activity {
         @Override public void onReceive(Context context, Intent intent) {
             String command = intent.getStringExtra("command");
             if ("play".equals(command)) { if (nativePlayer != null) try { nativePlayer.start(); updatePlaybackNotification(true); handler.post(progressRunnable); } catch (Exception ignored) {} }
-            else if ("pause".equals(command)) { if (nativePlayer != null && nativePlayer.isPlaying()) nativePlayer.pause(); updatePlaybackNotification(false); handler.removeCallbacks(progressRunnable); }
+            else if ("pause".equals(command)) { if (nativePlayer != null && nativePlayer.isPlaying()) nativePlayer.pause();
+            if (visualizer != null) try { visualizer.setEnabled(false); } catch (Exception ignored) {} updatePlaybackNotification(false); handler.removeCallbacks(progressRunnable); }
             else if ("next".equals(command)) runJs("document.getElementById('nextBtn').click();");
             else if ("previous".equals(command)) runJs("document.getElementById('prevBtn').click();");
         }
@@ -106,6 +110,7 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == NOTIFICATION_PERMISSION_REQUEST) return;
+        if (requestCode == VISUALIZER_PERMISSION_REQUEST) { if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) startVisualizer(); return; }
         if (requestCode == AUDIO_PERMISSION_REQUEST) {
             if (hasAudioPermission()) { registerAudioObserver(); scanAudioLibrary(); }
             else runJs("window.onAndroidAudioPermission && window.onAndroidAudioPermission(false);");
@@ -170,6 +175,10 @@ public class MainActivity extends Activity {
             try { equalizer.setEnabled(false); equalizer.release(); } catch (Exception ignored) {}
             equalizer = null;
         }
+        if (visualizer != null) {
+            try { visualizer.setEnabled(false); visualizer.release(); } catch (Exception ignored) {}
+            visualizer = null;
+        }
     }
     private void playNative(String uriText, String title, String artist) {
         currentTitle = title == null ? "AYDIN Music Player" : title;
@@ -199,6 +208,7 @@ public class MainActivity extends Activity {
                     mp.start();
                     applySpatialEffect();
                     applyEqualizer();
+                    startVisualizer();
                     updatePlaybackNotification(true);
                     runJs("window.onNativeAudioState && window.onNativeAudioState(true);");
                     handler.post(progressRunnable);
@@ -249,6 +259,42 @@ public class MainActivity extends Activity {
             }
         } catch (Exception error) { android.util.Log.w("AYDIN", "Spatial effect unavailable", error); spatializer = null; }
     }
+    private void startVisualizer() {
+        if (nativePlayer == null || !nativePlayer.isPlaying()) return;
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, VISUALIZER_PERMISSION_REQUEST);
+            return;
+        }
+        try {
+            if (visualizer != null) { visualizer.setEnabled(false); visualizer.release(); }
+            visualizer = new Visualizer(nativePlayer.getAudioSessionId());
+            visualizer.setCaptureSize(Visualizer.getCaptureSizeRange()[1]);
+            visualizer.setDataCaptureListener(new Visualizer.OnDataCaptureListener() {
+                @Override public void onWaveFormDataCapture(Visualizer v, byte[] waveform, int samplingRate) {}
+                @Override public void onFftDataCapture(Visualizer v, byte[] fft, int samplingRate) {
+                    int bins = 12;
+                    int[] levels = new int[bins];
+                    for (int i = 0; i < bins; i++) {
+                        int start = 2 + i * Math.max(1, (fft.length - 2) / bins);
+                        double sum = 0;
+                        for (int j = start; j < Math.min(fft.length, start + Math.max(1, (fft.length - 2) / bins)); j += 2) {
+                            int re = fft[j], im = j + 1 < fft.length ? fft[j + 1] : 0;
+                            sum += Math.sqrt(re * re + im * im);
+                        }
+                        levels[i] = (int)Math.max(0, Math.min(100, sum / 5));
+                    }
+                    StringBuilder data = new StringBuilder("[");
+                    for (int i = 0; i < levels.length; i++) { if (i > 0) data.append(','); data.append(levels[i]); }
+                    data.append(']');
+                    runJs("window.onNativeAudioSpectrum && window.onNativeAudioSpectrum(" + data + ");");
+                }
+            }, Visualizer.getMaxCaptureRate() / 2, false, true);
+            visualizer.setEnabled(true);
+        } catch (Exception error) {
+            android.util.Log.w("AYDIN", "Visualizer unavailable", error);
+            if (visualizer != null) { try { visualizer.release(); } catch (Exception ignored) {} visualizer = null; }
+        }
+    }
     private void applyEqualizer() {
         if (nativePlayer == null) return;
         try {
@@ -294,7 +340,7 @@ public class MainActivity extends Activity {
             handler.removeCallbacks(progressRunnable);
         }); }
         @JavascriptInterface public void resume() { runOnUiThread(() -> {
-            if (nativePlayer != null) try { nativePlayer.start(); updatePlaybackNotification(true); handler.post(progressRunnable); } catch (IllegalStateException ignored) {}
+            if (nativePlayer != null) try { nativePlayer.start(); startVisualizer(); updatePlaybackNotification(true); handler.post(progressRunnable); } catch (IllegalStateException ignored) {}
         }); }
         @JavascriptInterface public void seekTo(int ms) { runOnUiThread(() -> {
             if (nativePlayer != null) try { nativePlayer.seekTo(Math.max(0, ms)); } catch (IllegalStateException ignored) {}
