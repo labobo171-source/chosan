@@ -2,6 +2,9 @@ package com.chosan.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
 import android.content.ContentUris;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -25,7 +28,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class MainActivity extends Activity {
-    private static final int FILE_CHOOSER_REQUEST = 4102, AUDIO_PERMISSION_REQUEST = 4103;
+    private static final int FILE_CHOOSER_REQUEST = 4102, AUDIO_PERMISSION_REQUEST = 4103, NOTIFICATION_PERMISSION_REQUEST = 4104;
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private ContentObserver audioObserver;
@@ -34,6 +37,16 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean pageReady = false;
     private float playerVolume = 1f;
+    private String currentTitle = "AYDIN Music Player", currentArtist = "در حال پخش";
+    private final BroadcastReceiver mediaControlReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            String command = intent.getStringExtra("command");
+            if ("play".equals(command)) { if (nativePlayer != null) try { nativePlayer.start(); updatePlaybackNotification(true); handler.post(progressRunnable); } catch (Exception ignored) {} }
+            else if ("pause".equals(command)) { if (nativePlayer != null && nativePlayer.isPlaying()) nativePlayer.pause(); updatePlaybackNotification(false); handler.removeCallbacks(progressRunnable); }
+            else if ("next".equals(command)) runJs("document.getElementById('nextBtn').click();");
+            else if ("previous".equals(command)) runJs("document.getElementById('prevBtn').click();");
+        }
+    };
 
     private String audioPermission() { return Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_AUDIO : Manifest.permission.READ_EXTERNAL_STORAGE; }
     private boolean hasAudioPermission() { return Build.VERSION.SDK_INT < 23 || checkSelfPermission(audioPermission()) == PackageManager.PERMISSION_GRANTED; }
@@ -64,6 +77,11 @@ public class MainActivity extends Activity {
             }
         });
         setContentView(webView);
+        IntentFilter mediaFilter = new IntentFilter(PlaybackNotificationService.ACTION_CONTROL);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaControlReceiver, mediaFilter, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(mediaControlReceiver, mediaFilter);
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATION_PERMISSION_REQUEST);
         webView.loadUrl("file:///android_asset/index.html");
     }
 
@@ -73,6 +91,7 @@ public class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == NOTIFICATION_PERMISSION_REQUEST) return;
         if (requestCode == AUDIO_PERMISSION_REQUEST) {
             if (hasAudioPermission()) { registerAudioObserver(); scanAudioLibrary(); }
             else runJs("window.onAndroidAudioPermission && window.onAndroidAudioPermission(false);");
@@ -126,7 +145,9 @@ public class MainActivity extends Activity {
             spatializer = null;
         }
     }
-    private void playNative(String uriText) {
+    private void playNative(String uriText, String title, String artist) {
+        currentTitle = title == null ? "AYDIN Music Player" : title;
+        currentArtist = artist == null ? "در حال پخش" : artist;
         releaseNativePlayer();
         try {
             nativePlayer = new MediaPlayer();
@@ -185,8 +206,8 @@ public class MainActivity extends Activity {
         if (nativePlayer == null) return;
         Intent intent = new Intent(this, PlaybackNotificationService.class);
         intent.setAction(PlaybackNotificationService.ACTION_UPDATE);
-        intent.putExtra(PlaybackNotificationService.EXTRA_TITLE, "AYDIN Music Player");
-        intent.putExtra(PlaybackNotificationService.EXTRA_ARTIST, "در حال پخش");
+        intent.putExtra(PlaybackNotificationService.EXTRA_TITLE, currentTitle);
+        intent.putExtra(PlaybackNotificationService.EXTRA_ARTIST, currentArtist);
         intent.putExtra(PlaybackNotificationService.EXTRA_PLAYING, playing);
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent); else startService(intent);
     }
@@ -197,7 +218,7 @@ public class MainActivity extends Activity {
                 else if (Build.VERSION.SDK_INT >= 23) requestPermissions(new String[]{audioPermission()}, AUDIO_PERMISSION_REQUEST);
             });
         }
-        @JavascriptInterface public void play(String uri) { runOnUiThread(() -> playNative(uri)); }
+        @JavascriptInterface public void play(String uri, String title, String artist) { runOnUiThread(() -> playNative(uri, title, artist)); }
         @JavascriptInterface public void stop() { runOnUiThread(() -> { releaseNativePlayer(); stopService(new Intent(MainActivity.this, PlaybackNotificationService.class)); }); }
         @JavascriptInterface public void pause() { runOnUiThread(() -> {
             if (nativePlayer != null && nativePlayer.isPlaying()) nativePlayer.pause();
@@ -272,6 +293,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         releaseNativePlayer();
         if (audioObserver != null) getContentResolver().unregisterContentObserver(audioObserver);
+        try { unregisterReceiver(mediaControlReceiver); } catch (Exception ignored) {}
         handler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
