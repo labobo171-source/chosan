@@ -36,6 +36,15 @@ public class MainActivity extends Activity {
     private MediaPlayer nativePlayer;
     private Virtualizer spatializer;
     private AudioManager audioManager;
+    private android.media.AudioFocusRequest audioFocusRequest;
+    private final AudioManager.OnAudioFocusChangeListener audioFocusListener = change -> {
+        if (nativePlayer == null) return;
+        try {
+            if (change == AudioManager.AUDIOFOCUS_GAIN) nativePlayer.setVolume(playerVolume, playerVolume);
+            else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) nativePlayer.setVolume(0.25f, 0.25f);
+            else if (change < 0) nativePlayer.setVolume(0f, 0f);
+        } catch (Exception ignored) {}
+    };
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean pageReady = false;
     private float playerVolume = 1f;
@@ -140,8 +149,16 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(progressRunnable);
         if (nativePlayer != null) {
             try { nativePlayer.stop(); } catch (Exception ignored) {}
-            nativePlayer.release();
+            try { nativePlayer.reset(); } catch (Exception ignored) {}
+            try { nativePlayer.release(); } catch (Exception ignored) {}
             nativePlayer = null;
+        }
+        if (audioManager != null) {
+            try {
+                if (Build.VERSION.SDK_INT >= 26 && audioFocusRequest != null) audioManager.abandonAudioFocusRequest(audioFocusRequest);
+                else audioManager.abandonAudioFocus(audioFocusListener);
+            } catch (Exception ignored) {}
+            audioFocusRequest = null;
         }
         if (spatializer != null) {
             try { spatializer.setEnabled(false); spatializer.release(); } catch (Exception ignored) {}
@@ -155,20 +172,13 @@ public class MainActivity extends Activity {
         try {
             if (audioManager != null) {
                 if (Build.VERSION.SDK_INT >= 26) {
-                    android.media.AudioFocusRequest focusRequest = new android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    audioFocusRequest = new android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                             .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                            .setOnAudioFocusChangeListener(change -> {
-                                if (nativePlayer == null) return;
-                                try {
-                                    if (change == AudioManager.AUDIOFOCUS_GAIN) nativePlayer.setVolume(playerVolume, playerVolume);
-                                    else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) nativePlayer.setVolume(0.25f, 0.25f);
-                                    else if (change < 0) nativePlayer.setVolume(0f, 0f);
-                                } catch (Exception ignored) {}
-                            }).build();
-                    audioManager.requestAudioFocus(focusRequest);
+                            .setOnAudioFocusChangeListener(audioFocusListener).build();
+                    audioManager.requestAudioFocus(audioFocusRequest);
                 } else {
-                    audioManager.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+                    audioManager.requestAudioFocus(audioFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
                 }
             }
             nativePlayer = new MediaPlayer();
@@ -178,11 +188,17 @@ public class MainActivity extends Activity {
             nativePlayer.setVolume(playerVolume, playerVolume);
             nativePlayer.setDataSource(this, Uri.parse(uriText));
             nativePlayer.setOnPreparedListener(mp -> {
-                mp.setVolume(playerVolume, playerVolume);
-                mp.start();
-                updatePlaybackNotification(true);
-                runJs("window.onNativeAudioState && window.onNativeAudioState(true);");
-                handler.post(progressRunnable);
+                try {
+                    mp.setVolume(playerVolume, playerVolume);
+                    mp.start();
+                    updatePlaybackNotification(true);
+                    runJs("window.onNativeAudioState && window.onNativeAudioState(true);");
+                    handler.post(progressRunnable);
+                } catch (Exception error) {
+                    android.util.Log.e("AYDIN", "Audio start failed", error);
+                    runJs("window.onNativeAudioError && window.onNativeAudioError();");
+                    releaseNativePlayer();
+                }
             });
             nativePlayer.setOnCompletionListener(mp -> {
                 handler.removeCallbacks(progressRunnable);
