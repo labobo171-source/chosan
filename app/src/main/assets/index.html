@@ -738,6 +738,9 @@
                     + افزودن فایل از دستگاه
                 </button>
             </div>
+            <label for="librarySearch" class="sr-only">جستجوی آهنگ</label>
+            <input id="librarySearch" type="search" placeholder="جستجو در آهنگ‌ها یا نام خواننده..." autocomplete="off"
+                class="w-full mb-3 rounded-xl bg-white/10 border border-cyan-400/30 px-4 py-3 text-sm text-white placeholder-blue-200/50 outline-none focus:border-cyan-300">
             <div id="playlistContainer" class="flex flex-col gap-2.5"></div>
         </section>
 
@@ -1232,7 +1235,27 @@
         });
         document.getElementById('headerSettingsBtn').addEventListener('click', () => switchTab('settings'));
 
+        // Native spatial effects: the Android Virtualizer exposes device-supported processing.
+        let spatialMode = 'speakers';
+        function setSpatialMode(mode) {
+            spatialMode = spatialMode === mode ? 'off' : mode;
+            document.getElementById('fxSpeakers').classList.toggle('active', spatialMode === 'speakers');
+            document.getElementById('fxSurround').classList.toggle('active', spatialMode === 'surround');
+            if (window.AndroidMedia && AndroidMedia.setSpatialEffect) {
+                AndroidMedia.setSpatialEffect(spatialMode, 1000);
+            }
+            showToast(spatialMode === 'off' ? 'افکت سه‌بعدی خاموش شد' :
+                (spatialMode === 'speakers' ? '3D Speakers با قدرت حداکثر فعال شد' : '3D Surround با قدرت حداکثر فعال شد'));
+        }
+        document.getElementById('fxSpeakers').addEventListener('click', () => setSpatialMode('speakers'));
+        document.getElementById('fxSurround').addEventListener('click', () => setSpatialMode('surround'));
+
         // Render Library & Favorites Lists
+        let librarySearchQuery = '';
+        document.getElementById('librarySearch').addEventListener('input', (event) => {
+            librarySearchQuery = (event.target.value || '').trim().toLocaleLowerCase();
+            renderLists();
+        });
         function renderLists() {
             const pContainer = document.getElementById('playlistContainer');
             const fContainer = document.getElementById('favoritesContainer');
@@ -1246,6 +1269,10 @@
             }
 
             playlist.forEach((track, idx) => {
+                const matchesSearch = !librarySearchQuery ||
+                    (String(track.title || '').toLocaleLowerCase().includes(librarySearchQuery) ||
+                     String(track.artist || '').toLocaleLowerCase().includes(librarySearchQuery));
+                if (!matchesSearch) return;
                 const isActive = idx === currentTrackIdx;
                 const card = document.createElement('div');
                 card.className = `flex items-center justify-between p-3 rounded-2xl border transition ${
@@ -1277,6 +1304,9 @@
                 }
             });
 
+            if (!pContainer.children.length) {
+                pContainer.innerHTML = '<div class="text-center text-sm text-blue-200/60 py-10">نتیجه‌ای برای این جستجو پیدا نشد.</div>';
+            }
             if (!fContainer.children.length) {
                 fContainer.innerHTML = '<div class="text-center text-sm text-blue-200/60 py-10">هنوز آهنگی به علاقه‌مندی‌ها اضافه نشده است.</div>';
             }
