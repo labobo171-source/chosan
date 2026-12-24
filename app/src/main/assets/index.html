@@ -1405,7 +1405,7 @@
             if (nextCurrent >= 0) {
                 currentTrackIdx = nextCurrent;
                 renderLists();
-            } else if (!current) {
+            } else if (currentUri || !current) {
                 loadTrack(0, false);
             } else {
                 const retainedIndex = playlist.indexOf(current);
