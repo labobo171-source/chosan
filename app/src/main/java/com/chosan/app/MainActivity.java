@@ -32,6 +32,7 @@ public class MainActivity extends Activity {
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
                 intent.setType("audio/*");
                 intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
                 try {
                     startActivityForResult(intent, FILE_CHOOSER_REQUEST);
                     return true;
@@ -53,13 +54,31 @@ public class MainActivity extends Activity {
                 if (data.getClipData() != null) {
                     int count = data.getClipData().getItemCount();
                     results = new Uri[count];
-                    for (int i = 0; i < count; i++) results[i] = data.getClipData().getItemAt(i).getUri();
+                    for (int i = 0; i < count; i++) {
+                        Uri uri = data.getClipData().getItemAt(i).getUri();
+                        results[i] = uri;
+                        persistReadPermission(uri, data.getFlags());
+                    }
                 } else if (data.getData() != null) {
-                    results = new Uri[] { data.getData() };
+                    Uri uri = data.getData();
+                    results = new Uri[] { uri };
+                    persistReadPermission(uri, data.getFlags());
                 }
             }
             filePathCallback.onReceiveValue(results);
             filePathCallback = null;
+        }
+    }
+
+    private void persistReadPermission(Uri uri, int flags) {
+        if ((flags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0
+                && (flags & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
+            try {
+                getContentResolver().takePersistableUriPermission(
+                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (SecurityException ignored) {
+                // Some document providers grant temporary access only.
+            }
         }
     }
 
