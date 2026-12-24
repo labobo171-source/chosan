@@ -17,11 +17,16 @@ android {
 
 tasks.register('restoreOriginalPlayer') {
     doLast {
-        def encodedFile = file('src/main/assets/aydin-player.html.gz.b64')
-        def targetFile = file('src/main/assets/index.html')
-        if (!encodedFile.exists()) throw new GradleException('Original player asset is missing')
-        def compressed = Base64.decoder.decode(encodedFile.text.trim())
+        def partsDir = file('src/main/assets/aydin_parts')
+        def parts = partsDir.listFiles()?.findAll { it.name.endsWith('.txt') }?.sort { it.name }
+        if (!parts || parts.size() != 6) {
+            throw new GradleException("Original player asset parts missing: expected 6, found " + (parts?.size() ?: 0))
+        }
+        def encoded = parts.collect { it.text.trim() }.join('')
+        def compressed = Base64.decoder.decode(encoded)
         def stream = new GZIPInputStream(new ByteArrayInputStream(compressed))
+        def targetFile = file('src/main/assets/index.html')
+        targetFile.parentFile.mkdirs()
         targetFile.bytes = stream.bytes
         stream.close()
         logger.lifecycle("Restored original AYDIN Music Player HTML (" + targetFile.length() + " bytes)")
