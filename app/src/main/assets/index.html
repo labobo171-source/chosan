@@ -848,7 +848,8 @@
         const playlist = [];
 
         let currentTrackIdx = 0;
-        let isPlaying = true; // Starts in playing visual state matching screenshot
+        let isPlaying = false;
+        let nativePrepared = false;
         let isRepeatAll = true;
         let isShuffle = true;
         let simulatedTime = 0;
@@ -960,6 +961,7 @@
             heartIcon.style.color = track.fav ? '#ff2a5f' : '#8da2cc';
 
             if (track.androidUri && window.AndroidMedia) {
+                nativePrepared = false;
                 isNativeAudio = true;
                 isUsingRealAudio = true;
                 realAudio.pause();
@@ -1061,9 +1063,16 @@
         playPauseBtn.addEventListener('click', () => {
             if (!playlist.length) { showToast('ابتدا یک آهنگ انتخاب کنید'); return; }
             if (isNativeAudio && window.AndroidMedia) {
-                if (isPlaying) window.AndroidMedia.pause();
-                else window.AndroidMedia.resume();
-                isPlaying = !isPlaying;
+                if (isPlaying) {
+                    window.AndroidMedia.pause();
+                    isPlaying = false;
+                } else if (!nativePrepared) {
+                    loadTrack(currentTrackIdx, true);
+                    return;
+                } else {
+                    window.AndroidMedia.resume();
+                    isPlaying = true;
+                }
             } else if (isUsingRealAudio) {
                 if (isPlaying) {
                     realAudio.pause();
@@ -1166,6 +1175,7 @@
         });
 
         window.onNativeAudioState = function(playing) {
+            if (playing) nativePrepared = true;
             isPlaying = !!playing;
             updatePlayIcon();
         };
@@ -1182,6 +1192,7 @@
             document.getElementById('nextBtn').click();
         };
         window.onNativeAudioError = function() {
+            nativePrepared = false;
             isPlaying = false;
             updatePlayIcon();
             showToast('این آهنگ قابل پخش نیست یا دسترسی آن وجود ندارد');
