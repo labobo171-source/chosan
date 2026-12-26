@@ -22,9 +22,9 @@ jobs:
 
       - name: Patch native Android audio playback
         run: |
-                    python3 - <<'PY'
-                    from pathlib import Path
-                    p = Path("app/src/main/java/com/aydin/webview/MainActivity.java")
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/aydin/webview/MainActivity.java")
                     p.write_text(r'''package com.aydin.webview;
 
           import android.Manifest;
@@ -195,118 +195,118 @@ jobs:
               }
           }
           ''')
-                    p = Path("app/src/main/assets/index.html")
-                    s = p.read_text()
-                    old = """            if (track.url) {
-                          isUsingRealAudio = true;
-                          realAudio.src = track.url;
-                          realAudio.currentTime = 0;
-                          if (autoPlay) {
-                              setupAudioContext();
-                              realAudio.play().catch(() => {});
-                              isPlaying = true;
-                          }
-                      } else {"""
-                    new = """            if (track.url) {
-                          isUsingRealAudio = true;
-                          if (track.url.startsWith('content://') && window.AydinAndroid) {
-                              realAudio.pause();
-                              realAudio.removeAttribute('src');
-                              realAudio.load();
-                              isPlaying = false;
-                              updateProgressUI(0, track.duration || 0);
-                              if (autoPlay) AydinAndroid.playAudio(track.url);
-                          } else {
-                              realAudio.src = track.url;
-                              realAudio.currentTime = 0;
-                              if (autoPlay) {
-                                  setupAudioContext();
-                                  realAudio.play().catch(() => {});
-                                  isPlaying = true;
-                              }
-                          }
-                      } else {"""
-                    assert old in s
-                    s = s.replace(old, new, 1)
-                    old = """        playPauseBtn.addEventListener('click', async () => {
-                      if (!playlist.length || !isUsingRealAudio || !realAudio.src) {
-                          showToast('ابتدا آهنگ‌ها را از حافظه بارگذاری کنید');
-                          return;
-                      }
-                      setupAudioContext();
-                      if (audioCtx && audioCtx.state === 'suspended') {
-                          try { await audioCtx.resume(); } catch (e) {}
-                      }
-                      if (realAudio.paused) {
-                          try { await realAudio.play(); }
-                          catch (e) { isPlaying = false; updatePlayIcon(); showToast('شروع پخش ناموفق بود'); }
-                      } else {
-                          realAudio.pause();
-                      }
-                  });"""
-                    new = """        playPauseBtn.addEventListener('click', async () => {
-                      if (!playlist.length || !isUsingRealAudio) {
-                          showToast('ابتدا آهنگ‌ها را از حافظه بارگذاری کنید');
-                          return;
-                      }
-                      const track = playlist[currentTrackIdx];
-                      if (track && track.url && track.url.startsWith('content://') && window.AydinAndroid) {
-                          if (isPlaying) { AydinAndroid.pauseAudio(); isPlaying = false; updatePlayIcon(); }
-                          else if (AydinAndroid.getDuration() > 0) { AydinAndroid.resumeAudio(); isPlaying = true; updatePlayIcon(); }
-                          else { AydinAndroid.playAudio(track.url); }
-                          return;
-                      }
-                      setupAudioContext();
-                      if (audioCtx && audioCtx.state === 'suspended') {
-                          try { await audioCtx.resume(); } catch (e) {}
-                      }
-                      if (realAudio.paused) {
-                          try { await realAudio.play(); }
-                          catch (e) { isPlaying = false; updatePlayIcon(); showToast('شروع پخش ناموفق بود'); }
-                      } else realAudio.pause();
-                  });"""
-                    assert old in s
-                    s = s.replace(old, new, 1)
-                    old = """        // Keep UI and spectrum state tied to actual playback events.
-                  realAudio.addEventListener('play', () => { isPlaying = true; updatePlayIcon(); });"""
-                    new = """        // Native Android playback callbacks for MediaStore content URIs.
-                  window.onNativeAudioPrepared = function(duration) {
-                      if (playlist[currentTrackIdx]) playlist[currentTrackIdx].duration = duration;
-                      isPlaying = true; updatePlayIcon(); updateProgressUI(0, duration);
-                  };
-                  window.onNativeAudioError = function() {
-                      isPlaying = false; updatePlayIcon(); showToast('پخش این فایل صوتی ممکن نیست');
-                  };
-                  window.onNativeAudioCompleted = function() {
-                      isPlaying = false; updatePlayIcon(); document.getElementById('nextBtn').click();
-                  };
-                  // Keep UI and spectrum state tied to actual playback events.
-                  realAudio.addEventListener('play', () => { isPlaying = true; updatePlayIcon(); });"""
-                    assert old in s
-                    s = s.replace(old, new, 1)
-                    old = """            if (isUsingRealAudio && realAudio.duration) {
-                          realAudio.currentTime = newTime;
-                      } else {"""
-                    new = """            if (isUsingRealAudio && playlist[currentTrackIdx] && playlist[currentTrackIdx].url && playlist[currentTrackIdx].url.startsWith('content://') && window.AydinAndroid) {
-                          AydinAndroid.seekTo(Math.round(newTime * 1000));
-                      } else if (isUsingRealAudio && realAudio.duration) {
-                          realAudio.currentTime = newTime;
-                      } else {"""
-                    assert old in s
-                    s = s.replace(old, new, 1)
-                    s = s.replace("            realAudio.volume = val / 100;", "            realAudio.volume = val / 100;\n            if (window.AydinAndroid) AydinAndroid.setVolume(val / 100);", 1)
-                    old = """            const useRealData = isUsingRealAudio && analyser && audioCtx &&
-                          audioCtx.state === 'running' && !realAudio.paused && !realAudio.ended;"""
-                    new = """            const nativeTrack = isUsingRealAudio && playlist[currentTrackIdx] && playlist[currentTrackIdx].url && playlist[currentTrackIdx].url.startsWith('content://') && window.AydinAndroid;
-                      if (nativeTrack && !isDraggingRing && AydinAndroid.getDuration() > 0) {
-                          updateProgressUI(AydinAndroid.getCurrentPosition() / 1000, AydinAndroid.getDuration() / 1000);
-                      }
-                      const useRealData = !nativeTrack && isUsingRealAudio && analyser && audioCtx &&
-                          audioCtx.state === 'running' && !realAudio.paused && !realAudio.ended;"""
-                    assert old in s
-                    s = s.replace(old, new, 1)
-                    p.write_text(s)
-                    PY
+          p = Path("app/src/main/assets/index.html")
+          s = p.read_text()
+          old = """            if (track.url) {
+                isUsingRealAudio = true;
+                realAudio.src = track.url;
+                realAudio.currentTime = 0;
+                if (autoPlay) {
+                    setupAudioContext();
+                    realAudio.play().catch(() => {});
+                    isPlaying = true;
+                }
+            } else {"""
+          new = """            if (track.url) {
+                isUsingRealAudio = true;
+                if (track.url.startsWith('content://') && window.AydinAndroid) {
+                    realAudio.pause();
+                    realAudio.removeAttribute('src');
+                    realAudio.load();
+                    isPlaying = false;
+                    updateProgressUI(0, track.duration || 0);
+                    if (autoPlay) AydinAndroid.playAudio(track.url);
+                } else {
+                    realAudio.src = track.url;
+                    realAudio.currentTime = 0;
+                    if (autoPlay) {
+                        setupAudioContext();
+                        realAudio.play().catch(() => {});
+                        isPlaying = true;
+                    }
+                }
+            } else {"""
+          assert old in s
+          s = s.replace(old, new, 1)
+          old = """        playPauseBtn.addEventListener('click', async () => {
+            if (!playlist.length || !isUsingRealAudio || !realAudio.src) {
+                showToast('ابتدا آهنگ‌ها را از حافظه بارگذاری کنید');
+                return;
+            }
+            setupAudioContext();
+            if (audioCtx && audioCtx.state === 'suspended') {
+                try { await audioCtx.resume(); } catch (e) {}
+            }
+            if (realAudio.paused) {
+                try { await realAudio.play(); }
+                catch (e) { isPlaying = false; updatePlayIcon(); showToast('شروع پخش ناموفق بود'); }
+            } else {
+                realAudio.pause();
+            }
+        });"""
+          new = """        playPauseBtn.addEventListener('click', async () => {
+            if (!playlist.length || !isUsingRealAudio) {
+                showToast('ابتدا آهنگ‌ها را از حافظه بارگذاری کنید');
+                return;
+            }
+            const track = playlist[currentTrackIdx];
+            if (track && track.url && track.url.startsWith('content://') && window.AydinAndroid) {
+                if (isPlaying) { AydinAndroid.pauseAudio(); isPlaying = false; updatePlayIcon(); }
+                else if (AydinAndroid.getDuration() > 0) { AydinAndroid.resumeAudio(); isPlaying = true; updatePlayIcon(); }
+                else { AydinAndroid.playAudio(track.url); }
+                return;
+            }
+            setupAudioContext();
+            if (audioCtx && audioCtx.state === 'suspended') {
+                try { await audioCtx.resume(); } catch (e) {}
+            }
+            if (realAudio.paused) {
+                try { await realAudio.play(); }
+                catch (e) { isPlaying = false; updatePlayIcon(); showToast('شروع پخش ناموفق بود'); }
+            } else realAudio.pause();
+        });"""
+          assert old in s
+          s = s.replace(old, new, 1)
+          old = """        // Keep UI and spectrum state tied to actual playback events.
+        realAudio.addEventListener('play', () => { isPlaying = true; updatePlayIcon(); });"""
+          new = """        // Native Android playback callbacks for MediaStore content URIs.
+        window.onNativeAudioPrepared = function(duration) {
+            if (playlist[currentTrackIdx]) playlist[currentTrackIdx].duration = duration;
+            isPlaying = true; updatePlayIcon(); updateProgressUI(0, duration);
+        };
+        window.onNativeAudioError = function() {
+            isPlaying = false; updatePlayIcon(); showToast('پخش این فایل صوتی ممکن نیست');
+        };
+        window.onNativeAudioCompleted = function() {
+            isPlaying = false; updatePlayIcon(); document.getElementById('nextBtn').click();
+        };
+        // Keep UI and spectrum state tied to actual playback events.
+        realAudio.addEventListener('play', () => { isPlaying = true; updatePlayIcon(); });"""
+          assert old in s
+          s = s.replace(old, new, 1)
+          old = """            if (isUsingRealAudio && realAudio.duration) {
+                realAudio.currentTime = newTime;
+            } else {"""
+          new = """            if (isUsingRealAudio && playlist[currentTrackIdx] && playlist[currentTrackIdx].url && playlist[currentTrackIdx].url.startsWith('content://') && window.AydinAndroid) {
+                AydinAndroid.seekTo(Math.round(newTime * 1000));
+            } else if (isUsingRealAudio && realAudio.duration) {
+                realAudio.currentTime = newTime;
+            } else {"""
+          assert old in s
+          s = s.replace(old, new, 1)
+          s = s.replace("            realAudio.volume = val / 100;", "            realAudio.volume = val / 100;\n            if (window.AydinAndroid) AydinAndroid.setVolume(val / 100);", 1)
+          old = """            const useRealData = isUsingRealAudio && analyser && audioCtx &&
+                audioCtx.state === 'running' && !realAudio.paused && !realAudio.ended;"""
+          new = """            const nativeTrack = isUsingRealAudio && playlist[currentTrackIdx] && playlist[currentTrackIdx].url && playlist[currentTrackIdx].url.startsWith('content://') && window.AydinAndroid;
+            if (nativeTrack && !isDraggingRing && AydinAndroid.getDuration() > 0) {
+                updateProgressUI(AydinAndroid.getCurrentPosition() / 1000, AydinAndroid.getDuration() / 1000);
+            }
+            const useRealData = !nativeTrack && isUsingRealAudio && analyser && audioCtx &&
+                audioCtx.state === 'running' && !realAudio.paused && !realAudio.ended;"""
+          assert old in s
+          s = s.replace(old, new, 1)
+          p.write_text(s)
+          PY
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
