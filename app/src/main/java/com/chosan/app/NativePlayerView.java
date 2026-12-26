@@ -21,14 +21,16 @@ public final class NativePlayerView extends View {
     public interface Actions {
         void onAction(String action);
     }
+    public interface SeekActions { void onSeek(int positionMs); }
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
     private Actions actions;
+    private SeekActions seekActions;
     private boolean playing;
     private boolean favorite;
-    private String trackTitle = "Nothing Is Impossible";
-    private String trackArtist = "AYDIN • Music Player";
+    private String trackTitle = "AYDIN Music Player";
+    private String trackArtist = "آهنگی انتخاب نشده است";
     private int positionMs = 0;
     private int durationMs = 252000;
     private int[] spectrum = new int[12];
@@ -49,6 +51,7 @@ public final class NativePlayerView extends View {
     }
 
     public void setActions(Actions actions) { this.actions = actions; }
+    public void setSeekActions(SeekActions actions) { this.seekActions = actions; }
     public void setPlaying(boolean value) { playing = value; invalidate(); }
     public void setTrack(String title, String artist, int duration) {
         trackTitle = title == null || title.trim().isEmpty() ? "بدون عنوان" : title;
@@ -183,12 +186,19 @@ public final class NativePlayerView extends View {
             if(y>=navTop){ int tab=Math.min(4,Math.max(0,(int)(x/(w/5f)))); action=new String[]{"home","library","player","favorites","settings"}[tab]; }
             else {
                 float infoY=h*.59f, controlsY=infoY+dp(112);
+                if (y >= infoY+dp(34) && y <= infoY+dp(55)) {
+                    if (seekActions != null && durationMs > 0) {
+                        float ratio = Math.max(0f, Math.min(1f, (x-pad)/(w-2*pad)));
+                        seekActions.onSeek((int)(durationMs*ratio));
+                    }
+                    return true;
+                }
                 if(y>controlsY-dp(38)&&y<controlsY+dp(38)){
                     float dx=x-w/2f;
                     if(Math.abs(dx)<dp(38)){ playing=!playing; invalidate(); action="play"; }
                     else if(dx<0) action=dx<-dp(88)?"shuffle":"previous";
                     else if(dx>dp(88)) { favorite=!favorite; invalidate(); action="favorite"; } else action="next";
-                } else if(y>infoY+dp(130)&&y<infoY+dp(180)){
+                } else if(y>=controlsY+dp(48)&&y<=controlsY+dp(92)){
                     action=x<w/3f?"surround":x<2*w/3f?"speakers":"equalizer";
                 } else if(x>w-dp(55)&&y<dp(60)) action="settings";
                 else if(x>w-dp(155)&&y<dp(60)) action="library";
