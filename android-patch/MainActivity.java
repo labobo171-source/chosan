@@ -7,6 +7,8 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.ParcelFileDescriptor;
+import android.util.Log;
 import android.media.MediaPlayer;
 import android.media.AudioAttributes;
 import android.os.Handler;
@@ -151,12 +153,38 @@ public class MainActivity extends Activity {
                 notifyAudioError(new Exception("MediaPlayer error " + what + "/" + extra));
                 return true;
             });
-            nativePlayer.setDataSource(this, audioUri);
+            try (ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(audioUri, "r")) {
+                if (pfd == null) throw new java.io.IOException("Audio file unavailable: " + audioUri);
+                nativePlayer.setDataSource(pfd.getFileDescriptor());
+            } catch (Exception descriptorError) {
+                Log.w("AYDIN_AUDIO", "File descriptor open failed for " + audioUri, descriptorError);
+                nativePlayer.reset();
+                nativePlayer.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+                nativePlayer.setOnPreparedListener(mp -> {
+                    try {
+                        mp.start();
+                        if (webView != null) webView.evaluateJavascript("window.onNativeAudioPrepared && window.onNativeAudioPrepared(" + mp.getDuration() + ")", null);
+                        audioHandler.removeCallbacks(progressTicker);
+                        audioHandler.post(progressTicker);
+                    } catch (Exception e) { notifyAudioError(e); }
+                });
+                nativePlayer.setOnCompletionListener(mp -> {
+                    if (webView != null) webView.evaluateJavascript("window.onNativeAudioCompleted && window.onNativeAudioCompleted()", null);
+                });
+                nativePlayer.setOnErrorListener((mp, what, extra) -> {
+                    notifyAudioError(new Exception("MediaPlayer error " + what + "/" + extra + " URI=" + audioUri));
+                    return true;
+                });
+                nativePlayer.setDataSource(this, audioUri);
+            }
             nativePlayer.prepareAsync();
         } catch (Exception e) { notifyAudioError(e); }
     }
     private void notifyAudioError(Exception error) {
-        String message = error == null ? "Playback failed" : error.getMessage();
+        String message = error == null ? "Playback failed" : error.getClass().getSimpleName() + ": " + error.getMessage();
+        Log.e("AYDIN_AUDIO", "Native playback failed", error);
         if (webView != null) webView.evaluateJavascript("window.onNativeAudioError && window.onNativeAudioError(" + JSONObject.quote(message == null ? "Playback failed" : message) + ")", null);
         releaseNativeAudio();
     }
