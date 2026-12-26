@@ -62,44 +62,150 @@ public class MainActivity extends android.app.Activity {
     }
 
     private void buildUi() {
-        root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(18,18,18,10); root.setBackgroundColor(Color.rgb(5,8,20));
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(8), dp(16), dp(6));
+        root.setBackgroundColor(Color.rgb(3, 6, 19));
         setContentView(root);
-        TextView brand = text("♪  AYDIN", 27, cyan); brand.setGravity(Gravity.CENTER);
-        root.addView(brand, new LinearLayout.LayoutParams(-1,58));
-        TextView subtitle = text("MUSIC PLAYER", 11, Color.LTGRAY); subtitle.setGravity(Gravity.CENTER);
-        root.addView(subtitle);
-        View spacer = new View(this); root.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
-        TextView disc = text("♫", 92, Color.WHITE); disc.setGravity(Gravity.CENTER);
-        disc.setBackgroundColor(Color.rgb(12,27,57));
-        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(230,230); dp.gravity=Gravity.CENTER;
-        root.addView(disc,dp);
+
+        LinearLayout header = row();
+        TextView brand = text("AYDIN", 29, cyan);
+        brand.setGravity(Gravity.CENTER);
+        brand.setTypeface(null, android.graphics.Typeface.BOLD);
+        header.addView(brand, new LinearLayout.LayoutParams(0, dp(48), 1));
+        TextView settings = text("⚙", 25, Color.WHITE);
+        settings.setGravity(Gravity.CENTER);
+        header.addView(settings, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        root.addView(header);
+        TextView subtitle = text("Music Player", 13, Color.LTGRAY);
+        subtitle.setGravity(Gravity.CENTER);
+        root.addView(subtitle, new LinearLayout.LayoutParams(-1, dp(22)));
+
+        View topGap = new View(this);
+        root.addView(topGap, new LinearLayout.LayoutParams(1, 0, .35f));
+
+        discView = new AlbumDiscView(this);
+        LinearLayout.LayoutParams discParams = new LinearLayout.LayoutParams(dp(226), dp(226));
+        discParams.gravity = Gravity.CENTER;
+        root.addView(discView, discParams);
+
         spectrum = new SpectrumView(this);
-        root.addView(spectrum,new LinearLayout.LayoutParams(-1,82));
-        title = text("هیچ آهنگی انتخاب نشده",22,Color.WHITE); title.setGravity(Gravity.CENTER);
-        root.addView(title,new LinearLayout.LayoutParams(-1,48));
-        artist = text("برای اسکن موسیقی، کتابخانه را باز کنید",13,Color.LTGRAY); artist.setGravity(Gravity.CENTER);
-        root.addView(artist);
-        time = text("00:00 / 00:00",12,cyan); time.setGravity(Gravity.CENTER);
-        root.addView(time);
-        LinearLayout controls = row();
-        repeatButton=addButton(controls,"↻",v->{repeatAll=!repeatAll;repeatButton.setText(repeatAll?"↻":"↻̸");});
-        addButton(controls,"⏮",v->previous());
-        playButton = addButton(controls,"▶",v->togglePlay());
-        addButton(controls,"⏭",v->next());
-        addButton(controls,"⇄",v->{shuffle=!shuffle; Toast.makeText(this,shuffle?"Shuffle روشن":"Shuffle خاموش",Toast.LENGTH_SHORT).show();});
-        root.addView(controls);
-        likeButton = null;
+        LinearLayout.LayoutParams spectrumParams = new LinearLayout.LayoutParams(-1, dp(82));
+        spectrumParams.topMargin = dp(8);
+        root.addView(spectrum, spectrumParams);
+
+        title = text("هیچ آهنگی انتخاب نشده", 22, Color.WHITE);
+        title.setGravity(Gravity.CENTER);
+        root.addView(title, new LinearLayout.LayoutParams(-1, dp(34)));
+        artist = text("کتابخانه را برای انتخاب آهنگ باز کنید", 14, Color.LTGRAY);
+        artist.setGravity(Gravity.CENTER);
+        root.addView(artist, new LinearLayout.LayoutParams(-1, dp(25)));
+
+        android.widget.SeekBar seek = new android.widget.SeekBar(this);
+        seek.setMax(1000);
+        seek.setProgressTintList(android.content.res.ColorStateList.valueOf(cyan));
+        seek.setThumbTintList(android.content.res.ColorStateList.valueOf(cyan));
+        seek.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff34205f));
+        root.addView(seek, new LinearLayout.LayoutParams(-1, dp(34)));
+        LinearLayout times = row();
+        TextView elapsed = text("00:00", 12, Color.WHITE);
+        TextView duration = text("00:00", 12, Color.WHITE);
+        times.addView(elapsed, new LinearLayout.LayoutParams(0, dp(22), 1));
+        duration.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        times.addView(duration, new LinearLayout.LayoutParams(0, dp(22), 1));
+        root.addView(times);
+
+        LinearLayout quick = row();
+        addIcon(quick, "♧", v -> shareCurrent());
+        addIcon(quick, "♡", v -> toggleFavorite());
+        addIcon(quick, "▤", v -> deleteCurrent());
+        root.addView(quick, new LinearLayout.LayoutParams(-1, dp(48)));
+
+        LinearLayout transport = row();
+        shuffleButton = addIcon(transport, "⇄", v -> {
+            shuffle = !shuffle;
+            shuffleButton.setTextColor(shuffle ? cyan : Color.WHITE);
+        });
+        addIcon(transport, "|◀", v -> previous());
+        playButton = addIcon(transport, "Ⅱ", v -> togglePlay());
+        addIcon(transport, "▶|", v -> next());
+        repeatButton = addIcon(transport, "↻", v -> {
+            repeatAll = !repeatAll;
+            repeatButton.setTextColor(repeatAll ? cyan : Color.WHITE);
+        });
+        root.addView(transport, new LinearLayout.LayoutParams(-1, dp(62)));
+
         LinearLayout fx = row();
-        addButton(fx,"3D Speakers",v->showFxInfo("3D Speakers"));
-        addButton(fx,"Surround",v->showFxInfo("3D Surround"));
-        addButton(fx,"Treble",v->showFxInfo("Treble Boost"));
-        root.addView(fx);
-        status=text("در حال آماده‌سازی کتابخانه…",12,Color.LTGRAY);
-        status.setGravity(Gravity.CENTER); root.addView(status);
-        Button library=addButton(root,"کتابخانه و جست‌وجو",v->showLibrary());
-        Button rescan=addButton(root,"اسکن دوباره موسیقی",v->scanMusic());
-        spacer = new View(this); root.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
+        addEffect(fx, "◖))", "3D Speakers");
+        addEffect(fx, "◎", "3D Surround");
+        addEffect(fx, "▥", "Treble Boost");
+        root.addView(fx, new LinearLayout.LayoutParams(-1, dp(82)));
+
+        View bottomGap = new View(this);
+        root.addView(bottomGap, new LinearLayout.LayoutParams(1, 0, .25f));
+        LinearLayout nav = row();
+        addNav(nav, "⌂", "خانه", true, v -> buildUi());
+        addNav(nav, "♫", "کتابخانه", false, v -> showLibrary());
+        addNav(nav, "♡", "علاقه‌مندی", false, v -> showFavorites());
+        addNav(nav, "☷", "افکت‌ها", false, v -> showFxInfo("افکت‌های صوتی"));
+        addNav(nav, "⚙", "تنظیمات", false, v -> showFxInfo("تنظیمات"));
+        root.addView(nav, new LinearLayout.LayoutParams(-1, dp(58)));
+    }
+
+    private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + .5f); }
+
+    private TextView addIcon(LinearLayout parent, String symbol, View.OnClickListener action) {
+        TextView v = text(symbol, 27, Color.WHITE);
+        v.setGravity(Gravity.CENTER);
+        v.setOnClickListener(action);
+        parent.addView(v, new LinearLayout.LayoutParams(0, -1, 1));
+        return v;
+    }
+
+    private void addEffect(LinearLayout parent, String symbol, String label) {
+        LinearLayout item = new LinearLayout(this);
+        item.setOrientation(LinearLayout.VERTICAL);
+        item.setGravity(Gravity.CENTER);
+        TextView icon = text(symbol, 25, cyan);
+        icon.setGravity(Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable ring = new android.graphics.drawable.GradientDrawable();
+        ring.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        ring.setColor(Color.TRANSPARENT);
+        ring.setStroke(dp(1), cyan);
+        icon.setBackground(ring);
+        item.addView(icon, new LinearLayout.LayoutParams(dp(52), dp(52)));
+        TextView caption = text(label, 11, Color.WHITE);
+        caption.setGravity(Gravity.CENTER);
+        item.addView(caption, new LinearLayout.LayoutParams(-1, dp(25)));
+        item.setOnClickListener(v -> showFxInfo(label));
+        parent.addView(item, new LinearLayout.LayoutParams(0, -1, 1));
+    }
+
+    private void addNav(LinearLayout parent, String symbol, String label, boolean selected, View.OnClickListener action) {
+        LinearLayout item = new LinearLayout(this);
+        item.setOrientation(LinearLayout.VERTICAL);
+        item.setGravity(Gravity.CENTER);
+        TextView icon = text(symbol, 23, selected ? cyan : Color.LTGRAY);
+        icon.setGravity(Gravity.CENTER);
+        item.addView(icon, new LinearLayout.LayoutParams(-1, dp(32)));
+        TextView caption = text(label, 10, selected ? cyan : Color.LTGRAY);
+        caption.setGravity(Gravity.CENTER);
+        item.addView(caption);
+        item.setOnClickListener(action);
+        parent.addView(item, new LinearLayout.LayoutParams(0, -1, 1));
+    }
+
+    private void showFavorites() {
+        AlertDialog.Builder b = new AlertDialog.Builder(this);
+        String[] names = new String[favorites.size()];
+        for (int i = 0; i < favorites.size(); i++) {
+            int ix = favorites.get(i);
+            names[i] = ix >= 0 && ix < tracks.size() ? tracks.get(ix).name : "آهنگ";
+        }
+        b.setTitle("علاقه‌مندی‌ها").setItems(names, (d, which) -> {
+            int ix = favorites.get(which);
+            if (ix >= 0 && ix < tracks.size()) playTrack(ix, true);
+        }).setNegativeButton("بستن", null).show();
     }
 
     private TextView text(String s,int size,int color) {
