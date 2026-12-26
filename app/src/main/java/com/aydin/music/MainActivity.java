@@ -79,7 +79,7 @@ public class MainActivity extends AppCompatActivity {
         time = text("00:00 / 00:00",12,cyan); time.setGravity(Gravity.CENTER);
         root.addView(time);
         LinearLayout controls = row();
-        addButton(controls,"↻",v->{repeatAll=!repeatAll;repeatButton.setText(repeatAll?"↻":"↻̸");});
+        repeatButton=addButton(controls,"↻",v->{repeatAll=!repeatAll;repeatButton.setText(repeatAll?"↻":"↻̸");});
         addButton(controls,"⏮",v->previous());
         playButton = addButton(controls,"▶",v->togglePlay());
         addButton(controls,"⏭",v->next());
