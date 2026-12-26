@@ -198,7 +198,7 @@ public final class NativePlayerView extends View {
                     if(Math.abs(dx)<dp(38)){ playing=!playing; invalidate(); action="play"; }
                     else if(dx<0) action=dx<-dp(88)?"shuffle":"previous";
                     else if(dx>dp(88)) { favorite=!favorite; invalidate(); action="favorite"; } else action="next";
-                } else if(y>=controlsY+dp(48)&&y<=controlsY+dp(92)){
+                } else if(y>=controlsY+dp(60)&&y<=controlsY+dp(106)){
                     action=x<w/3f?"surround":x<2*w/3f?"speakers":"equalizer";
                 } else if(x>w-dp(55)&&y<dp(60)) action="settings";
                 else if(x>w-dp(155)&&y<dp(60)) action="library";
