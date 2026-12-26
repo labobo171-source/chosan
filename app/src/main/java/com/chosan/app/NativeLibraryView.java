@@ -1,6 +1,7 @@
 package com.chosan.app;
 
 import android.content.Context;
+import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -24,6 +25,9 @@ public final class NativeLibraryView extends LinearLayout {
     public interface Callbacks {
         void onBack();
         void onTrackSelected(String uri, String title, String artist);
+        void onShare(String uri, String title, String artist);
+        void onDelete(String uri, String title);
+        void onFavoriteChanged(String uri, boolean favorite);
     }
     private final Context context;
     private final LinearLayout list;
@@ -115,11 +119,16 @@ public final class NativeLibraryView extends LinearLayout {
         render();
     }
     private Set<String> favorites() { return new HashSet<>(prefs.getStringSet("uris", new HashSet<>())); }
-    private void toggleFavorite(String uri) {
+    public void setFavorite(String uri, boolean value) {
         Set<String> saved = favorites();
-        if (!saved.add(uri)) saved.remove(uri);
+        if (value) saved.add(uri); else saved.remove(uri);
         prefs.edit().putStringSet("uris", saved).apply();
         render();
+    }
+    private void toggleFavorite(String uri) {
+        boolean next = !favorites().contains(uri);
+        setFavorite(uri, next);
+        if (callbacks != null) callbacks.onFavoriteChanged(uri, next);
     }
     private void render() {
         if (list == null) return;
@@ -169,10 +178,21 @@ public final class NativeLibraryView extends LinearLayout {
         LayoutParams ip = new LayoutParams(0, -1, 1);
         ip.leftMargin = dp(8);
         row.addView(info, ip);
-        TextView heart = label(favorite ? "♥" : "♡", 23, 0xffff5a86, true);
+        TextView heart = label(favorite ? "♥" : "♡", 22, 0xffff5a86, true);
         heart.setGravity(Gravity.CENTER);
-        row.addView(heart, new LayoutParams(dp(42), -1));
+        row.addView(heart, new LayoutParams(dp(34), -1));
         heart.setOnClickListener(v -> toggleFavorite(uri));
+        TextView share = label("↗", 21, 0xff7dd3fc, true);
+        share.setGravity(Gravity.CENTER);
+        row.addView(share, new LayoutParams(dp(34), -1));
+        share.setOnClickListener(v -> { if (callbacks != null) callbacks.onShare(uri, title, artist); });
+        TextView delete = label("×", 25, 0xfffda4af, true);
+        delete.setGravity(Gravity.CENTER);
+        row.addView(delete, new LayoutParams(dp(30), -1));
+        delete.setOnClickListener(v -> new AlertDialog.Builder(context).setTitle("حذف آهنگ")
+                .setMessage("آیا می‌خواهید این فایل آهنگ از حافظه گوشی حذف شود؟")
+                .setNegativeButton("انصراف", (dialog, which) -> dialog.dismiss())
+                .setPositiveButton("حذف", (dialog, which) -> { if (callbacks != null) callbacks.onDelete(uri, title); }).show());
         row.setOnClickListener(v -> { if (callbacks != null) callbacks.onTrackSelected(uri, title, artist); });
         return row;
     }
