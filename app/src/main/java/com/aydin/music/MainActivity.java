@@ -1,0 +1,220 @@
+package com.aydin.music;
+
+import android.Manifest;
+import android.app.AlertDialog;
+import android.content.ContentUris;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.MediaStore;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
+import androidx.media3.session.MediaController;
+import androidx.media3.session.SessionToken;
+import androidx.media3.common.util.UnstableApi;
+import com.google.common.util.concurrent.ListenableFuture;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+
+@UnstableApi
+public class MainActivity extends AppCompatActivity {
+    private static final int REQ_AUDIO = 41;
+    private final List<Track> tracks = new ArrayList<>();
+    private final List<Integer> favorites = new ArrayList<>();
+    private LinearLayout root, listPanel;
+    private TextView title, artist, time, status;
+    private Button playButton, repeatButton, shuffleButton, likeButton;
+    private MediaController controller;
+    private ListenableFuture<MediaController> controllerFuture;
+    private int current = 0;
+    private boolean repeatAll = true, shuffle = false;
+    private int cyan = Color.rgb(25,230,255), purple = Color.rgb(184,77,255);
+    private static class Track {
+        long id; String name, artist; Uri uri;
+        Track(long i, String n, String a, Uri u) { id=i; name=n; artist=a; uri=u; }
+    }
+
+    @Override public void onCreate(@Nullable Bundle state) {
+        super.onCreate(state);
+        getWindow().setStatusBarColor(Color.rgb(5,8,20));
+        getWindow().setNavigationBarColor(Color.rgb(5,8,20));
+        buildUi();
+        requestAudioPermission();
+    }
+
+    private void buildUi() {
+        root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(18,18,18,10); root.setBackgroundColor(Color.rgb(5,8,20));
+        setContentView(root);
+        TextView brand = text("♪  AYDIN", 27, cyan); brand.setGravity(Gravity.CENTER);
+        root.addView(brand, new LinearLayout.LayoutParams(-1,58));
+        TextView subtitle = text("MUSIC PLAYER", 11, Color.LTGRAY); subtitle.setGravity(Gravity.CENTER);
+        root.addView(subtitle);
+        View spacer = new View(this); root.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
+        TextView disc = text("♫", 92, Color.WHITE); disc.setGravity(Gravity.CENTER);
+        disc.setBackgroundColor(Color.rgb(12,27,57));
+        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(230,230); dp.gravity=Gravity.CENTER;
+        root.addView(disc,dp);
+        title = text("هیچ آهنگی انتخاب نشده",22,Color.WHITE); title.setGravity(Gravity.CENTER);
+        root.addView(title,new LinearLayout.LayoutParams(-1,48));
+        artist = text("برای اسکن موسیقی، کتابخانه را باز کنید",13,Color.LTGRAY); artist.setGravity(Gravity.CENTER);
+        root.addView(artist);
+        time = text("00:00 / 00:00",12,cyan); time.setGravity(Gravity.CENTER);
+        root.addView(time);
+        LinearLayout controls = row();
+        addButton(controls,"↻",v->{repeatAll=!repeatAll;repeatButton.setText(repeatAll?"↻":"↻̸");});
+        addButton(controls,"⏮",v->previous());
+        playButton = addButton(controls,"▶",v->togglePlay());
+        addButton(controls,"⏭",v->next());
+        addButton(controls,"⇄",v->{shuffle=!shuffle; Toast.makeText(this,shuffle?"Shuffle روشن":"Shuffle خاموش",Toast.LENGTH_SHORT).show();});
+        root.addView(controls);
+        LinearLayout actions = row();
+        likeButton=addButton(actions,"♡",v->toggleFavorite());
+        addButton(actions,"اشتراک",v->shareCurrent());
+        addButton(actions,"حذف",v->deleteCurrent());
+        root.addView(actions);
+        LinearLayout fx = row();
+        addButton(fx,"3D Speakers",v->showFxInfo("3D Speakers"));
+        addButton(fx,"Surround",v->showFxInfo("3D Surround"));
+        addButton(fx,"Treble",v->showFxInfo("Treble Boost"));
+        root.addView(fx);
+        status=text("در حال آماده‌سازی کتابخانه…",12,Color.LTGRAY);
+        status.setGravity(Gravity.CENTER); root.addView(status);
+        Button library=addButton(root,"کتابخانه و جست‌وجو",v->showLibrary());
+        Button rescan=addButton(root,"اسکن دوباره موسیقی",v->scanMusic());
+        spacer = new View(this); root.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
+    }
+
+    private TextView text(String s,int size,int color) {
+        TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color); t.setGravity(Gravity.CENTER_VERTICAL); return t;
+    }
+    private LinearLayout row() {
+        LinearLayout l=new LinearLayout(this); l.setGravity(Gravity.CENTER); l.setOrientation(LinearLayout.HORIZONTAL); return l;
+    }
+    private Button addButton(LinearLayout parent,String label,View.OnClickListener click) {
+        Button b=new Button(this); b.setText(label); b.setTextColor(Color.WHITE);
+        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(13,31,62)));
+        b.setOnClickListener(click); parent.addView(b,new LinearLayout.LayoutParams(0,54,1)); return b;
+    }
+    private void requestAudioPermission() {
+        String p=Build.VERSION.SDK_INT>=33?Manifest.permission.READ_MEDIA_AUDIO:Manifest.permission.READ_EXTERNAL_STORAGE;
+        if(ContextCompat.checkSelfPermission(this,p)==PackageManager.PERMISSION_GRANTED) connectAndScan();
+        else ActivityCompat.requestPermissions(this,new String[]{p},REQ_AUDIO);
+    }
+    @Override public void onRequestPermissionsResult(int r,String[] p,int[] g) {
+        super.onRequestPermissionsResult(r,p,g);
+        if(r==REQ_AUDIO && g.length>0 && g[0]==PackageManager.PERMISSION_GRANTED) connectAndScan();
+        else status.setText("برای نمایش موسیقی، اجازه دسترسی به فایل‌های صوتی لازم است.");
+    }
+    private void connectAndScan() {
+        SessionToken token=new SessionToken(this,new android.content.ComponentName(this,PlaybackService.class));
+        controllerFuture=new MediaController.Builder(this,token).buildAsync();
+        controllerFuture.addListener(()->{
+            try { controller=controllerFuture.get(); scanMusic(); }
+            catch(ExecutionException|InterruptedException e){status.setText("اتصال پخش‌کننده ناموفق بود: "+e.getMessage());}
+        }, ContextCompat.getMainExecutor(this));
+    }
+    private void scanMusic() {
+        if(ContextCompat.checkSelfPermission(this,Build.VERSION.SDK_INT>=33?Manifest.permission.READ_MEDIA_AUDIO:Manifest.permission.READ_EXTERNAL_STORAGE)!=PackageManager.PERMISSION_GRANTED)return;
+        tracks.clear();
+        Uri collection=Build.VERSION.SDK_INT>=29?MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL):MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+        String[] projection={MediaStore.Audio.Media._ID,MediaStore.Audio.Media.TITLE,MediaStore.Audio.Media.ARTIST};
+        String selection=MediaStore.Audio.Media.IS_MUSIC+" != 0";
+        try(Cursor c=getContentResolver().query(collection,projection,selection,null,MediaStore.Audio.Media.TITLE+" COLLATE NOCASE ASC")){
+            if(c!=null)while(c.moveToNext()){
+                long id=c.getLong(0); String n=c.getString(1); String a=c.getString(2);
+                Uri u=ContentUris.withAppendedId(collection,id); tracks.add(new Track(id,n==null?"Unknown":n,a==null?"Unknown artist":a,u));
+            }
+        } catch(Exception e){status.setText("خطا در خواندن کتابخانه: "+e.getMessage());}
+        status.setText(tracks.size()+" آهنگ پیدا شد");
+        if(controller!=null && !tracks.isEmpty() && controller.getMediaItemCount()==0) playTrack(0,false);
+    }
+    private void playTrack(int index,boolean auto) {
+        if(controller==null||tracks.isEmpty())return;
+        current=Math.max(0,Math.min(index,tracks.size()-1));
+        List<MediaItem> items=new ArrayList<>();
+        for(Track t:tracks) {
+            MediaMetadata md=new MediaMetadata.Builder().setTitle(t.name).setArtist(t.artist).build();
+            items.add(new MediaItem.Builder().setUri(t.uri).setMediaMetadata(md).build());
+        }
+        controller.setMediaItems(items,current,0); controller.prepare();
+        if(auto)controller.play();
+        updateTrackInfo();
+    }
+    private void updateTrackInfo() {
+        if(tracks.isEmpty())return;
+        Track t=tracks.get(current); title.setText(t.name); artist.setText(t.artist);
+        likeButton.setText(favorites.contains(current)?"♥":"♡");
+    }
+    private void togglePlay() {
+        if(controller==null)return;
+        if(controller.getMediaItemCount()==0) { if(!tracks.isEmpty())playTrack(0,true); else showLibrary(); return; }
+        if(controller.isPlaying())controller.pause(); else { if(controller.getCurrentMediaItem()==null)playTrack(current,true); else controller.play(); }
+        playButton.setText(controller.isPlaying()?"Ⅱ":"▶");
+    }
+    private void next() {
+        if(tracks.isEmpty())return;
+        int n=shuffle?(int)(Math.random()*tracks.size()):(current+1)%tracks.size();
+        playTrack(n,true);
+    }
+    private void previous() { if(tracks.isEmpty())return; playTrack((current-1+tracks.size())%tracks.size(),true); }
+    private void toggleFavorite() {
+        if(tracks.isEmpty())return;
+        if(favorites.contains(current))favorites.remove((Integer)current);else favorites.add(current);
+        updateTrackInfo();
+    }
+    private void shareCurrent() {
+        if(tracks.isEmpty())return;
+        Intent i=new Intent(Intent.ACTION_SEND);i.setType("audio/*");i.putExtra(Intent.EXTRA_STREAM,tracks.get(current).uri);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(i,"اشتراک‌گذاری آهنگ"));
+    }
+    private void deleteCurrent() {
+        if(tracks.isEmpty())return;
+        Track t=tracks.get(current);
+        new AlertDialog.Builder(this).setTitle("حذف آهنگ").setMessage("آیا می‌خواهید این فایل از حافظه حذف شود؟")
+          .setNegativeButton("لغو",null).setPositiveButton("حذف",(d,w)->{
+            try {
+                if(Build.VERSION.SDK_INT>=30) {
+                    android.app.PendingIntent pi=MediaStore.createDeleteRequest(getContentResolver(),java.util.Collections.singletonList(t.uri));
+                    startIntentSenderForResult(pi.getIntentSender(),71,null,0,0,0);
+                } else {
+                    int count=getContentResolver().delete(t.uri,null,null);
+                    if(count>0){scanMusic();Toast.makeText(this,"حذف شد",Toast.LENGTH_SHORT).show();}
+                }
+            } catch(Exception e){Toast.makeText(this,"حذف انجام نشد: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+          }).show();
+    }
+    @Override protected void onActivityResult(int req,int result,Intent data) {
+        super.onActivityResult(req,result,data); if(req==71&&result==RESULT_OK)scanMusic();
+    }
+    private void showLibrary() {
+        if(tracks.isEmpty()){scanMusic();if(tracks.isEmpty()){Toast.makeText(this,"آهنگی پیدا نشد",Toast.LENGTH_SHORT).show();return;}}
+        String[] names=new String[tracks.size()];
+        for(int i=0;i<tracks.size();i++)names[i]=tracks.get(i).name+" — "+tracks.get(i).artist;
+        new AlertDialog.Builder(this).setTitle("کتابخانه AYDIN").setItems(names,(d,w)->playTrack(w,true)).setPositiveButton("بستن",null).show();
+    }
+    private void showFxInfo(String fx) {
+        new AlertDialog.Builder(this).setTitle(fx).setMessage("اعمال این افکت به پشتیبانی سخت‌افزار و نسخه اندروید وابسته است. در این نسخه کنترل امن افکت در حال آماده‌سازی است؛ از تقویت بیش از حد برای جلوگیری از اعوجاج و آسیب شنوایی استفاده نمی‌شود.").setPositiveButton("متوجه شدم",null).show();
+    }
+    @Override protected void onDestroy() {
+        if(controllerFuture!=null)MediaController.releaseFuture(controllerFuture);
+        super.onDestroy();
+    }
+}
