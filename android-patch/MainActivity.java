@@ -2,6 +2,8 @@ package com.aydin.webview;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.PendingIntent;
+import android.app.RecoverableSecurityException;
 import android.content.ContentUris;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -35,6 +37,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private static final int FILE_CHOOSER_REQUEST = 1001;
     private static final int AUDIO_PERMISSION_REQUEST = 1002;
+    private static final int DELETE_AUDIO_REQUEST = 1003;
     private MediaPlayer nativePlayer;
     private Equalizer nativeEq;
     private Virtualizer nativeVirtualizer;
@@ -139,6 +142,42 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void pauseAudio() { runOnUiThread(() -> { if (nativePlayer != null) try { nativePlayer.pause(); if (webView != null) webView.evaluateJavascript("window.onNativeAudioPaused && window.onNativeAudioPaused()", null); } catch (Exception ignored) {} }); }
         @JavascriptInterface public void seekAudio(int positionMs) { runOnUiThread(() -> { if (nativePlayer != null) try { nativePlayer.seekTo(Math.max(0, positionMs)); } catch (Exception ignored) {} }); }
         @JavascriptInterface public void releaseAudio() { runOnUiThread(() -> releaseNativeAudio()); }
+        @JavascriptInterface public void shareAudio(String uriText, String title) {
+            runOnUiThread(() -> {
+                try {
+                    Uri audioUri = Uri.parse(uriText);
+                    Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                    shareIntent.setType("audio/*");
+                    shareIntent.putExtra(Intent.EXTRA_STREAM, audioUri);
+                    shareIntent.putExtra(Intent.EXTRA_SUBJECT, title);
+                    shareIntent.putExtra(Intent.EXTRA_TEXT, title);
+                    shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(shareIntent, "اشتراک‌گذاری آهنگ"));
+                } catch (Exception e) { Log.e("AYDIN_SHARE", "Audio share failed", e); }
+            });
+        }
+        @JavascriptInterface public void deleteAudio(String uriText) {
+            runOnUiThread(() -> {
+                try {
+                    Uri audioUri = Uri.parse(uriText);
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        PendingIntent request = MediaStore.createDeleteRequest(
+                            getContentResolver(), java.util.Collections.singletonList(audioUri));
+                        startIntentSenderForResult(request.getIntentSender(), DELETE_AUDIO_REQUEST,
+                            null, 0, 0, 0);
+                    } else {
+                        try {
+                            getContentResolver().delete(audioUri, null, null);
+                            sendLibraryToPage();
+                        } catch (RecoverableSecurityException recoverable) {
+                            startIntentSenderForResult(
+                                recoverable.getUserAction().getActionIntent().getIntentSender(),
+                                DELETE_AUDIO_REQUEST, null, 0, 0, 0);
+                        }
+                    }
+                } catch (Exception e) { Log.e("AYDIN_DELETE", "Audio delete request failed", e); }
+            });
+        }
         @JavascriptInterface public void setEffect(String name, boolean enabled) { runOnUiThread(() -> {
             if ("speakers".equals(name)) fxSpeakers = enabled;
             else if ("surround".equals(name)) fxSurround = enabled;
@@ -281,6 +320,9 @@ public class MainActivity extends Activity {
         if (requestCode == FILE_CHOOSER_REQUEST && fileCallback != null) {
             Uri[] result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
             fileCallback.onReceiveValue(result); fileCallback = null;
+        }
+        if (requestCode == DELETE_AUDIO_REQUEST && resultCode == RESULT_OK) {
+            sendLibraryToPage();
         }
     }
     @Override public void onBackPressed() { if (webView != null && webView.canGoBack()) webView.goBack(); else super.onBackPressed(); }
