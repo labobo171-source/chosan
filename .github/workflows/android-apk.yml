@@ -23,6 +23,17 @@ jobs:
           cp android-patch/MainActivity.java app/src/main/java/com/aydin/webview/MainActivity.java
           cp android-patch/AndroidManifest.xml app/src/main/AndroidManifest.xml
           python3 android-patch/patch_audio.py
+      - name: Validate embedded JavaScript
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path('app/src/main/assets/index.html').read_text(encoding='utf-8')
+          scripts = re.findall(r'<script[^>]*>(.*?)</script>', html, re.S | re.I)
+          Path('/tmp/aydin-inline.js').write_text('\n'.join(scripts), encoding='utf-8')
+          PY
+          node --check /tmp/aydin-inline.js
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
