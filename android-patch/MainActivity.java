@@ -125,7 +125,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean hasPermission() { return hasAudioPermission(); }
         @JavascriptInterface public void requestPermission() { runOnUiThread(() -> requestAudioPermissionIfNeeded()); }
         @JavascriptInterface public void playAudio(String uriText) { runOnUiThread(() -> startNativeAudio(uriText)); }
-        @JavascriptInterface public void pauseAudio() { runOnUiThread(() -> { if (nativePlayer != null) try { nativePlayer.pause(); } catch (Exception ignored) {} }); }
+        @JavascriptInterface public void pauseAudio() { runOnUiThread(() -> { if (nativePlayer != null) try { nativePlayer.pause(); if (webView != null) webView.evaluateJavascript("window.onNativeAudioPaused && window.onNativeAudioPaused()", null); } catch (Exception ignored) {} }); }
         @JavascriptInterface public void seekAudio(int positionMs) { runOnUiThread(() -> { if (nativePlayer != null) try { nativePlayer.seekTo(Math.max(0, positionMs)); } catch (Exception ignored) {} }); }
         @JavascriptInterface public void releaseAudio() { runOnUiThread(() -> releaseNativeAudio()); }
     }
