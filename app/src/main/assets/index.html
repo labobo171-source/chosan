@@ -1125,6 +1125,7 @@
         favBtn.addEventListener('click', () => {
             const track = playlist[currentTrackIdx];
             track.fav = !track.fav;
+            if (track.androidUri && window.AndroidMedia && AndroidMedia.setFavorite) AndroidMedia.setFavorite(track.androidUri, track.fav);
             heartIcon.classList.toggle('heart-active', track.fav);
             heartIcon.style.color = track.fav ? '#ff2a5f' : '#8da2cc';
             showToast(track.fav ? 'به علاقه‌مندی‌ها اضافه شد' : 'از علاقه‌مندی‌ها حذف شد');
@@ -1397,6 +1398,7 @@
                 switchTab('home');
             } else if (action === 'favorite') {
                 playlist[idx].fav = !playlist[idx].fav;
+                if (playlist[idx].androidUri && window.AndroidMedia && AndroidMedia.setFavorite) AndroidMedia.setFavorite(playlist[idx].androidUri, playlist[idx].fav);
                 if (idx === currentTrackIdx) {
                     heartIcon.classList.toggle('heart-active', playlist[idx].fav);
                     heartIcon.style.color = playlist[idx].fav ? '#ff2a5f' : '#8da2cc';
@@ -1476,6 +1478,17 @@
         // Start App
         window.onAndroidAudioPermission = function(granted) {
             if (!granted) showToast('برای نمایش آهنگ‌های گوشی، دسترسی فایل‌های صوتی را فعال کنید');
+        };
+
+        window.onNativeFavoriteChanged = function(uri, favorite) {
+            const track = playlist.find(item => item.androidUri === uri);
+            if (!track) return;
+            track.fav = !!favorite;
+            if (playlist[currentTrackIdx] === track) {
+                heartIcon.classList.toggle('heart-active', track.fav);
+                heartIcon.style.color = track.fav ? '#ff2a5f' : '#8da2cc';
+            }
+            renderLists();
         };
 
         // Receives the complete MediaStore library; content URIs are kept as native audio sources.
