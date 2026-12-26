@@ -10,6 +10,8 @@ import android.database.Cursor;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.media.*;
+import android.media.audiofx.*;
+import android.app.PendingIntent;
 import android.net.Uri;
 import android.os.*;
 import android.provider.MediaStore;
