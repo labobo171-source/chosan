@@ -337,7 +337,14 @@ new_renderer = """        function renderLists() {
         }
 """
 s = s[:start] + new_renderer + s[end:]
-s = s.replace("        // Animation Loop (Equalizers + Simulated Timer)", "        const librarySearchInput = document.getElementById('librarySearchInput');\\n        if (librarySearchInput) librarySearchInput.addEventListener('input', renderLists);\\n\\n        // Animation Loop (Equalizers + Simulated Timer)", 1)
+s = s.replace(
+    "        // Animation Loop (Equalizers + Simulated Timer)",
+    """        const librarySearchInput = document.getElementById('librarySearchInput');
+        if (librarySearchInput) librarySearchInput.addEventListener('input', renderLists);
+
+        // Animation Loop (Equalizers + Simulated Timer)""",
+    1
+)
 s = s.replace("            showToast(track.fav ? 'به علاقه‌مندی‌ها اضافه شد' : 'از علاقه‌مندی‌ها حذف شد');",
               "            showToast(track.fav ? 'به علاقه‌مندی‌ها اضافه شد' : 'از علاقه‌مندی‌ها حذف شد');\n            renderLists();", 1);
 p.write_text(s, encoding="utf-8")
