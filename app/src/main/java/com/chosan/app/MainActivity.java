@@ -132,7 +132,8 @@ public class MainActivity extends Activity {
         rootLayout.addView(nativeSettingsView,new FrameLayout.LayoutParams(-1,-1));
         rootLayout.addView(nativeHomeView,new FrameLayout.LayoutParams(-1,-1));
         setContentView(rootLayout);
-        showNativeHome();
+        // Open directly on the reference-style AYDIN player screen.
+        showNativePlayer();
 
         IntentFilter filter=new IntentFilter(PlaybackNotificationService.ACTION_CONTROL);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(mediaControlReceiver,filter,Context.RECEIVER_NOT_EXPORTED);
