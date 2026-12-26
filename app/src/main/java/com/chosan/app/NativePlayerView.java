@@ -26,6 +26,12 @@ public final class NativePlayerView extends View {
     private final RectF rect = new RectF();
     private Actions actions;
     private boolean playing;
+    private boolean favorite;
+    private String trackTitle = "Nothing Is Impossible";
+    private String trackArtist = "AYDIN • Music Player";
+    private int positionMs = 0;
+    private int durationMs = 252000;
+    private int[] spectrum = new int[12];
     private float density;
     private float downX, downY;
 
@@ -44,6 +50,27 @@ public final class NativePlayerView extends View {
 
     public void setActions(Actions actions) { this.actions = actions; }
     public void setPlaying(boolean value) { playing = value; invalidate(); }
+    public void setTrack(String title, String artist, int duration) {
+        trackTitle = title == null || title.trim().isEmpty() ? "بدون عنوان" : title;
+        trackArtist = artist == null || artist.trim().isEmpty() ? "ناشناخته" : artist;
+        durationMs = Math.max(0, duration); positionMs = 0; invalidate();
+    }
+    public void setProgress(int position, int duration) {
+        positionMs = Math.max(0, position); if (duration > 0) durationMs = duration; invalidate();
+    }
+    public void setSpectrum(int[] values) {
+        if (values != null) {
+            int n = Math.min(spectrum.length, values.length);
+            for (int i = 0; i < n; i++) spectrum[i] = Math.max(0, Math.min(100, values[i]));
+            for (int i = n; i < spectrum.length; i++) spectrum[i] = 0;
+            invalidate();
+        }
+    }
+    public void setFavorite(boolean value) { favorite = value; invalidate(); }
+    private String timeLabel(int ms) {
+        int seconds = Math.max(0, ms / 1000);
+        return String.format(java.util.Locale.US, "%02d:%02d", seconds / 60, seconds % 60);
+    }
 
     private float dp(float v) { return v * density; }
     private void fill(Canvas c, int color) { p.setStyle(Paint.Style.FILL); p.setShader(null); p.setColor(color); }
@@ -81,8 +108,8 @@ public final class NativePlayerView extends View {
         // Dual equalizers and central album art/progress ring.
         float centerX=w/2f, centerY=h*.385f;
         float artR=Math.min(dp(91),Math.min(w*.245f,h*.14f));
-        drawBars(canvas,centerX-artR-dp(45),centerY,cyan,false);
-        drawBars(canvas,centerX+artR+dp(45),centerY,purple,true);
+        drawBars(canvas,centerX-artR-dp(45),centerY,cyan,false,0);
+        drawBars(canvas,centerX+artR+dp(45),centerY,purple,true,1);
         strokeCircle(canvas,centerX,centerY,artR+dp(14),0x8841aaff,2);
         strokeCircle(canvas,centerX,centerY,artR+dp(10),cyan,2.4f);
         glowCircle(canvas,centerX,centerY,artR,0xff123d82,12);
@@ -96,12 +123,12 @@ public final class NativePlayerView extends View {
 
         // Track labels and progress.
         float infoY=h*.59f;
-        text(canvas,"Nothing Is Impossible",centerX,infoY,19,white,true,Paint.Align.CENTER);
-        text(canvas,"AYDIN • Music Player",centerX,infoY+dp(25),12,0xffa9c5e8,false,Paint.Align.CENTER);
+        text(canvas,trackTitle,centerX,infoY,19,white,true,Paint.Align.CENTER);
+        text(canvas,trackArtist,centerX,infoY+dp(25),12,0xffa9c5e8,false,Paint.Align.CENTER);
         round(canvas,pad,infoY+dp(44),w-pad,infoY+dp(47),dp(2),0x445c8bbb,0,0);
-        round(canvas,pad,infoY+dp(44),pad+(w-2*pad)*.36f,infoY+dp(47),dp(2),cyan,0,0);
-        text(canvas,"00:00",pad,infoY+dp(65),10,0xffa9c5e8,false,Paint.Align.LEFT);
-        text(canvas,"04:12",w-pad,infoY+dp(65),10,0xffa9c5e8,false,Paint.Align.RIGHT);
+        round(canvas,pad,infoY+dp(44),pad+(w-2*pad)*(durationMs > 0 ? Math.min(1f, (float)positionMs/durationMs) : 0f),infoY+dp(47),dp(2),cyan,0,0);
+        text(canvas,timeLabel(positionMs),pad,infoY+dp(65),10,0xffa9c5e8,false,Paint.Align.LEFT);
+        text(canvas,timeLabel(durationMs),w-pad,infoY+dp(65),10,0xffa9c5e8,false,Paint.Align.RIGHT);
 
         // Transport row.
         float controlsY=infoY+dp(112), small=dp(22), hero=dp(31);
@@ -111,7 +138,7 @@ public final class NativePlayerView extends View {
         strokeCircle(canvas,centerX,controlsY,hero,0xff23b5ff,2.5f);
         text(canvas,playing ? "Ⅱ" : "▶",centerX,controlsY+dp(8),25,white,true,Paint.Align.CENTER);
         text(canvas,"▶",centerX+dp(59),controlsY+dp(7),21,white,true,Paint.Align.CENTER);
-        text(canvas,"♡",centerX+dp(116),controlsY+dp(7),25,0xffff5a86,true,Paint.Align.CENTER);
+        text(canvas,favorite ? "♥" : "♡",centerX+dp(116),controlsY+dp(7),25,0xffff5a86,true,Paint.Align.CENTER);
 
         // Spatial effect pills.
         float fxY=controlsY+dp(66), gap=dp(9), fxW=(w-2*pad-2*gap)/3;
@@ -135,10 +162,10 @@ public final class NativePlayerView extends View {
         }
     }
 
-    private void drawBars(Canvas c,float x,float cy,int color,boolean mirror) {
+    private void drawBars(Canvas c,float x,float cy,int color,boolean mirror,int offset) {
         float gap=dp(5), bw=dp(4), total=dp(54), start=x-total/2;
         for(int i=0;i<9;i++){
-            float factor=(float)(.28+Math.abs(Math.sin(i*1.21))*0.72);
+            float factor=spectrum[(i*spectrum.length/9+offset*3)%spectrum.length] > 0 ? .18f+spectrum[(i*spectrum.length/9+offset*3)%spectrum.length]/100f : (float)(.28+Math.abs(Math.sin(i*1.21))*0.72);
             float bh=dp(24)*factor;
             p.setShader(new LinearGradient(0,cy-bh,0,cy+bh,color,0xffb2f7ff,Shader.TileMode.CLAMP));
             rect.set(start+i*(bw+gap),cy-bh,start+i*(bw+gap)+bw,cy+bh);
@@ -160,7 +187,7 @@ public final class NativePlayerView extends View {
                     float dx=x-w/2f;
                     if(Math.abs(dx)<dp(38)){ playing=!playing; invalidate(); action="play"; }
                     else if(dx<0) action=dx<-dp(88)?"shuffle":"previous";
-                    else action=dx>dp(88)?"favorite":"next";
+                    else if(dx>dp(88)) { favorite=!favorite; invalidate(); action="favorite"; } else action="next";
                 } else if(y>infoY+dp(130)&&y<infoY+dp(180)){
                     action=x<w/3f?"surround":x<2*w/3f?"speakers":"equalizer";
                 } else if(x>w-dp(55)&&y<dp(60)) action="settings";
