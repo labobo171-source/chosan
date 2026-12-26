@@ -78,6 +78,15 @@ public class MainActivity extends Activity {
             if (visualizer != null) try { visualizer.setEnabled(false); } catch (Exception ignored) {} updatePlaybackNotification(false); handler.removeCallbacks(progressRunnable); if (nativePlayerView != null) nativePlayerView.setPlaying(false); if (nativeHomeView != null) nativeHomeView.setPlaying(false); }
             else if ("next".equals(command)) runJs("document.getElementById('nextBtn').click();");
             else if ("previous".equals(command)) runJs("document.getElementById('prevBtn').click();");
+            else if ("seek".equals(command)) {
+                if (nativePlayer != null) try {
+                    long requested = intent.getLongExtra(PlaybackNotificationService.EXTRA_SEEK_POSITION, 0);
+                    int target = (int)Math.max(0, Math.min((long)safeDuration(), requested));
+                    nativePlayer.seekTo(target);
+                    updatePlaybackNotification(nativePlayer.isPlaying());
+                    if (nativePlayerView != null) nativePlayerView.setProgress(target, safeDuration());
+                } catch (IllegalStateException ignored) {}
+            }
         }
     };
 
