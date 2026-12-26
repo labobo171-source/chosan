@@ -215,3 +215,129 @@ print("Patched Android native playback bridge in index.html")
 
 p.write_text(s, encoding="utf-8")
 print("Patched native effects and spectrum controls")
+
+
+# Library search and per-track actions.
+search_markup = """            <div class="relative mb-3">
+                <input id="librarySearchInput" type="search" placeholder="جستجو بین آهنگ‌ها..."
+                    aria-label="جستجو در کتابخانه"
+                    class="w-full rounded-xl bg-white/5 border border-white/15 px-4 py-3 text-sm text-white placeholder-blue-200/50 outline-none focus:border-cyan-400/70"
+                    autocomplete="off" />
+            </div>
+"""
+needle = '            <div id="playlistContainer" class="flex flex-col gap-2.5"></div>'
+assert needle in s, "Library playlist container not found"
+if 'id="librarySearchInput"' not in s:
+    s = s.replace(needle, search_markup + needle, 1)
+
+start = s.index("        function renderLists() {")
+end = s.index("\n        // Animation Loop", start)
+new_renderer = """        function renderLists() {
+            const pContainer = document.getElementById('playlistContainer');
+            const fContainer = document.getElementById('favoritesContainer');
+            const searchInput = document.getElementById('librarySearchInput');
+            const query = searchInput ? searchInput.value.trim().toLocaleLowerCase() : '';
+            pContainer.innerHTML = '';
+            fContainer.innerHTML = '';
+
+            function makeAction(label, icon, color, handler) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.title = label;
+                button.setAttribute('aria-label', label);
+                button.className = 'w-9 h-9 shrink-0 rounded-xl flex items-center justify-center border border-white/10 bg-white/5 ' + color;
+                button.innerHTML = icon;
+                button.addEventListener('click', event => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    handler();
+                });
+                return button;
+            }
+
+            function makeCard(track, idx) {
+                const isActive = idx === currentTrackIdx;
+                const card = document.createElement('div');
+                card.className = 'flex items-center gap-2 p-3 rounded-2xl border transition ' +
+                    (isActive ? 'bg-cyan-500/15 border-cyan-400/60' : 'bg-white/5 border-white/10 hover:bg-white/10');
+                const info = document.createElement('div');
+                info.className = 'text-right flex-1 min-w-0 cursor-pointer';
+                const title = document.createElement('div');
+                title.className = 'text-sm font-bold text-white truncate';
+                title.textContent = track.title || 'بدون عنوان';
+                const artist = document.createElement('div');
+                artist.className = 'text-xs text-blue-200/70 truncate';
+                artist.textContent = track.artist || 'هنرمند ناشناس';
+                info.appendChild(title);
+                info.appendChild(artist);
+                info.addEventListener('click', () => { loadTrack(idx, true); switchTab('home'); });
+
+                const duration = document.createElement('div');
+                duration.className = 'text-xs text-cyan-300 font-mono shrink-0';
+                duration.textContent = formatTime(track.duration || 0);
+
+                const actions = document.createElement('div');
+                actions.className = 'flex items-center gap-1 shrink-0';
+                const heart = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg>';
+                const share = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4M8.7 13.3l6.6 4.4"/></svg>';
+                const trash = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg>';
+                actions.appendChild(makeAction('علاقه‌مندی', heart, track.fav ? 'text-rose-400' : 'text-blue-200', () => {
+                    track.fav = !track.fav;
+                    try {
+                        localStorage.setItem('aydinFavorites', JSON.stringify(playlist.filter(t => t.fav).map(t => String(t.id))));
+                    } catch (e) {}
+                    renderLists();
+                }));
+                actions.appendChild(makeAction('اشتراک‌گذاری', share, 'text-cyan-300', async () => {
+                    const label = (track.title || '') + ' - ' + (track.artist || '');
+                    try {
+                        if (window.AydinAndroid && track.url && AydinAndroid.shareAudio) {
+                            AydinAndroid.shareAudio(String(track.url), label);
+                        } else if (navigator.share) {
+                            await navigator.share({ title: track.title || 'AYDIN', text: label });
+                        } else if (navigator.clipboard) {
+                            await navigator.clipboard.writeText(label);
+                            showToast('نام آهنگ کپی شد');
+                        } else {
+                            showToast('اشتراک‌گذاری در این دستگاه در دسترس نیست');
+                        }
+                    } catch (e) { showToast('اشتراک‌گذاری انجام نشد'); }
+                }));
+                actions.appendChild(makeAction('حذف آهنگ', trash, 'text-rose-300', () => {
+                    if (window.AydinAndroid && track.url && AydinAndroid.deleteAudio) {
+                        AydinAndroid.deleteAudio(String(track.url));
+                        showToast('درخواست حذف آهنگ ارسال شد');
+                    } else {
+                        if (!confirm('این آهنگ از فهرست برنامه حذف شود؟')) return;
+                        playlist.splice(idx, 1);
+                        if (currentTrackIdx >= playlist.length) currentTrackIdx = Math.max(0, playlist.length - 1);
+                        renderLists();
+                        showToast('آهنگ از فهرست حذف شد');
+                    }
+                }));
+                card.appendChild(info);
+                card.appendChild(duration);
+                card.appendChild(actions);
+                return card;
+            }
+
+            playlist.forEach((track, idx) => {
+                const searchable = ((track.title || '') + ' ' + (track.artist || '')).toLocaleLowerCase();
+                if (!query || searchable.includes(query)) pContainer.appendChild(makeCard(track, idx));
+                if (track.fav) fContainer.appendChild(makeCard(track, idx));
+            });
+
+            if (!pContainer.children.length) {
+                pContainer.innerHTML = '<div class="text-center text-sm text-blue-200/60 py-10">' +
+                    (query ? 'آهنگی با این عبارت پیدا نشد.' : 'کتابخانه خالی است.') + '</div>';
+            }
+            if (!fContainer.children.length) {
+                fContainer.innerHTML = '<div class="text-center text-sm text-blue-200/60 py-10">هنوز آهنگی به علاقه‌مندی‌ها اضافه نشده است.</div>';
+            }
+        }
+"""
+s = s.slice(0, start) + new_renderer + s.slice(end);
+s = s.replace("            showToast(track.fav ? 'به علاقه‌مندی‌ها اضافه شد' : 'از علاقه‌مندی‌ها حذف شد');",
+              "            showToast(track.fav ? 'به علاقه‌مندی‌ها اضافه شد' : 'از علاقه‌مندی‌ها حذف شد');\n            renderLists();", 1);
+p.write_text(s, encoding="utf-8")
+print("Patched library search and track action buttons")
