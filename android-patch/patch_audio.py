@@ -127,3 +127,96 @@ s = s.replace(old, new, 1)
 
 p.write_text(s, encoding="utf-8")
 print("Patched Android native playback bridge in index.html")
+
+
+# Connect the controls to the native Android audio session.
+old = """        window.updateFilter = function(type, val) {
+            if (!audioCtx) return;
+            if (type === 'bass') bassFilter.gain.value = Number(val);
+            if (type === 'mid') midFilter.gain.value = Number(val);
+            if (type === 'treble') trebleFilter.gain.value = Number(val);
+        };"""
+new = """        window.updateFilter = function(type, val) {
+            if (window.AydinAndroid) { AydinAndroid.setEq(type, Number(val)); return; }
+            if (!audioCtx) return;
+            if (type === 'bass') bassFilter.gain.value = Number(val);
+            if (type === 'mid') midFilter.gain.value = Number(val);
+            if (type === 'treble') trebleFilter.gain.value = Number(val);
+        };"""
+if old in s: s = s.replace(old, new, 1)
+
+old = """        window.updateVolume = function(val) {
+            if (gainNode) gainNode.gain.value = val / 100;
+            realAudio.volume = val / 100;"""
+new = """        window.updateVolume = function(val) {
+            if (gainNode) gainNode.gain.value = val / 100;
+            if (window.AydinAndroid) AydinAndroid.setVolume(Number(val));
+            else realAudio.volume = val / 100;"""
+if old in s: s = s.replace(old, new, 1)
+
+old = """        // Audio Effects Pill Buttons
+        document.querySelectorAll('.fx-pill').forEach(btn => {
+            btn.addEventListener('click', () => {
+                btn.classList.toggle('active');
+                showToast(\`\${btn.textContent.trim()} \${btn.classList.contains('active') ? 'فعال' : 'غیرفعال'} شد\`);
+            });
+        });"""
+new = """        // Native Android audio effects.
+        document.querySelectorAll('.fx-pill').forEach(btn => {
+            btn.addEventListener('click', () => {
+                btn.classList.toggle('active');
+                const key = btn.id === 'fxSpeakers' ? 'speakers' : btn.id === 'fxSurround' ? 'surround' : 'treble';
+                if (window.AydinAndroid) AydinAndroid.setEffect(key, btn.classList.contains('active'));
+                showToast(btn.textContent.trim() + (btn.classList.contains('active') ? ' فعال شد' : ' غیرفعال شد'));
+            });
+        });"""
+assert old in s, "FX button block not found"
+s = s.replace(old, new, 1)
+
+needle = "        window.onNativeAudioPrepared = function(durationMs) {"
+assert needle in s, "native callback anchor missing"
+s = s.replace(needle, """        let nativeSpectrum = null;
+        window.onNativeAudioSpectrum = function(values) {
+            if (Array.isArray(values) && values.length) nativeSpectrum = values;
+        };
+""" + needle, 1)
+
+old = """            const useRealData = isUsingRealAudio && analyser && audioCtx &&
+                audioCtx.state === 'running' && !realAudio.paused && !realAudio.ended;
+
+            if (useRealData) {
+                analyser.getByteFrequencyData(dataArray);
+            }"""
+new = """            const useNativeData = !!(window.AydinAndroid && isUsingRealAudio && isPlaying && nativeSpectrum && nativeSpectrum.length);
+            const useWebData = !!(!window.AydinAndroid && isUsingRealAudio && analyser && audioCtx &&
+                audioCtx.state === 'running' && !realAudio.paused && !realAudio.ended);
+            const useRealData = useNativeData || useWebData;
+            if (useWebData) analyser.getByteFrequencyData(dataArray);"""
+assert old in s, "spectrum gate not found"
+s = s.replace(old, new, 1)
+
+old = """                if (useRealData && dataArray && dataArray.length) {
+                    const bin = Math.min(dataArray.length - 1,
+                        Math.floor(i * dataArray.length / BAR_COUNT));
+                    const nextBin = Math.min(dataArray.length - 1, bin + 1);
+                    const magnitude = (dataArray[bin] * 0.65 + dataArray[nextBin] * 0.35) / 255;"""
+new = """                if (useRealData && ((useNativeData && nativeSpectrum.length) || (useWebData && dataArray && dataArray.length))) {
+                    const bins = useNativeData ? nativeSpectrum : dataArray;
+                    const scale = useNativeData ? 128 : 255;
+                    const bin = Math.min(bins.length - 1, Math.floor(i * bins.length / BAR_COUNT));
+                    const nextBin = Math.min(bins.length - 1, bin + 1);
+                    const magnitude = Math.min(1, (bins[bin] * 0.65 + bins[nextBin] * 0.35) / scale);"""
+assert old in s, "spectrum bins block not found"
+s = s.replace(old, new, 1)
+
+old = """                    const highBin = Math.min(dataArray.length - 1,
+                        Math.floor((BAR_COUNT - 1 - i) * dataArray.length / BAR_COUNT));
+                    rightHeight = 5 + (dataArray[highBin] / 255) * 88 * centerWeight;"""
+new = """                    const highBin = Math.min(bins.length - 1,
+                        Math.floor((BAR_COUNT - 1 - i) * bins.length / BAR_COUNT));
+                    rightHeight = 5 + Math.min(1, bins[highBin] / scale) * 88 * centerWeight;"""
+assert old in s, "spectrum right bins block not found"
+s = s.replace(old, new, 1)
+
+p.write_text(s, encoding="utf-8")
+print("Patched native effects and spectrum controls")
