@@ -19,6 +19,7 @@ public class PlaybackNotificationService extends Service {
     public static final String ACTION_CONTROL = "com.chosan.app.MEDIA_CONTROL";
     public static final String EXTRA_TITLE = "title", EXTRA_ARTIST = "artist", EXTRA_PLAYING = "playing";
     public static final String EXTRA_POSITION = "position", EXTRA_DURATION = "duration";
+    public static final String EXTRA_SEEK_POSITION = "seek_position";
     private static final String CHANNEL = "aydin_playback";
     private static final int NOTIFICATION_ID = 7101;
     private MediaSessionCompat session;
@@ -35,12 +36,16 @@ public class PlaybackNotificationService extends Service {
             @Override public void onPause() { sendControl("pause"); }
             @Override public void onSkipToNext() { sendControl("next"); }
             @Override public void onSkipToPrevious() { sendControl("previous"); }
+            @Override public void onSeekTo(long position) { sendControl("seek", position); }
         });
         session.setFlags(MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS | MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS);
         session.setActive(true);
     }
-    private void sendControl(String command) {
-        Intent i = new Intent(ACTION_CONTROL); i.setPackage(getPackageName()); i.putExtra("command", command); sendBroadcast(i);
+    private void sendControl(String command) { sendControl(command, -1); }
+    private void sendControl(String command, long position) {
+        Intent i = new Intent(ACTION_CONTROL); i.setPackage(getPackageName()); i.putExtra("command", command);
+        if (position >= 0) i.putExtra(EXTRA_SEEK_POSITION, position);
+        sendBroadcast(i);
     }
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
@@ -59,7 +64,7 @@ public class PlaybackNotificationService extends Service {
         }
         long actions = PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE |
                 PlaybackStateCompat.ACTION_PLAY_PAUSE | PlaybackStateCompat.ACTION_SKIP_TO_NEXT |
-                PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS;
+                PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS | PlaybackStateCompat.ACTION_SEEK_TO;
         session.setMetadata(new MediaMetadataCompat.Builder().putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
                 .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist).putLong(MediaMetadataCompat.METADATA_KEY_DURATION, durationMs).build());
         session.setPlaybackState(new PlaybackStateCompat.Builder()
