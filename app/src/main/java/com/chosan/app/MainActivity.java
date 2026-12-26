@@ -29,6 +29,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 4102, AUDIO_PERMISSION_REQUEST = 4103, NOTIFICATION_PERMISSION_REQUEST = 4104;
@@ -43,6 +45,9 @@ public class MainActivity extends Activity {
     private AudioManager audioManager;
     private android.media.AudioFocusRequest audioFocusRequest;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final ExecutorService libraryExecutor = Executors.newSingleThreadExecutor();
+    private boolean libraryScanInProgress = false;
+    private boolean libraryScanPending = false;
     private boolean pageReady = false;
     private float playerVolume = 1f;
     private final AudioManager.OnAudioFocusChangeListener audioFocusListener = change -> {
@@ -139,37 +144,52 @@ public class MainActivity extends Activity {
 
     private void scanAudioLibrary() {
         if (!hasAudioPermission() || webView == null || !pageReady) return;
-        // Render the last known library immediately; refresh it from MediaStore in the background.
+        // Deliver cached tracks immediately; never query MediaStore on the UI thread.
         sendCachedAudioLibrary();
-        JSONArray tracks = new JSONArray();
-        String[] projection = {MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION};
-        try (Cursor cursor = getContentResolver().query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, projection,
-                MediaStore.Audio.Media.IS_MUSIC + "!=0", null, MediaStore.Audio.Media.DATE_ADDED + " DESC")) {
-            if (cursor != null) {
-                int idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID);
-                int titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE);
-                int artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST);
-                int durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION);
-                while (cursor.moveToNext()) {
-                    Uri uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, cursor.getLong(idCol));
-                    JSONObject item = new JSONObject();
-                    item.put("uri", uri.toString());
-                    item.put("title", cursor.getString(titleCol) == null ? "بدون عنوان" : cursor.getString(titleCol));
-                    item.put("artist", cursor.getString(artistCol) == null ? "ناشناخته" : cursor.getString(artistCol));
-                    item.put("duration", Math.max(0, cursor.getLong(durationCol) / 1000));
-                    tracks.put(item);
+        if (libraryScanInProgress) { libraryScanPending = true; return; }
+        libraryScanInProgress = true;
+        libraryExecutor.execute(() -> {
+            JSONArray tracks = new JSONArray();
+            Exception failure = null;
+            String[] projection = {MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION};
+            try (Cursor cursor = getContentResolver().query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, projection,
+                    MediaStore.Audio.Media.IS_MUSIC + "!=0", null, MediaStore.Audio.Media.DATE_ADDED + " DESC")) {
+                if (cursor != null) {
+                    int idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID);
+                    int titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE);
+                    int artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST);
+                    int durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION);
+                    while (cursor.moveToNext()) {
+                        Uri uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, cursor.getLong(idCol));
+                        JSONObject item = new JSONObject();
+                        item.put("uri", uri.toString());
+                        item.put("title", cursor.getString(titleCol) == null ? "بدون عنوان" : cursor.getString(titleCol));
+                        item.put("artist", cursor.getString(artistCol) == null ? "ناشناخته" : cursor.getString(artistCol));
+                        item.put("duration", Math.max(0, cursor.getLong(durationCol) / 1000));
+                        tracks.put(item);
+                    }
                 }
-            }
-            getSharedPreferences("audio_library_cache", MODE_PRIVATE).edit()
-                    .putString("tracks", tracks.toString()).apply();
-            runJs("window.onAndroidAudioLibrary && window.onAndroidAudioLibrary(" + tracks + ");");
-            runJs("window.onAndroidAudioPermission && window.onAndroidAudioPermission(true);");
-            registerAudioObserver();
-        } catch (Exception e) {
-            // Keep the last good cache if MediaStore is temporarily unavailable.
-            sendCachedAudioLibrary();
-            android.util.Log.w("AYDIN", "Audio library scan failed", e);
-        }
+            } catch (Exception error) { failure = error; }
+            final Exception scanError = failure;
+            final JSONArray result = tracks;
+            handler.post(() -> {
+                libraryScanInProgress = false;
+                if (scanError == null) {
+                    getSharedPreferences("audio_library_cache", MODE_PRIVATE).edit()
+                            .putString("tracks", result.toString()).apply();
+                    runJs("window.onAndroidAudioLibrary && window.onAndroidAudioLibrary(" + result + ");");
+                    runJs("window.onAndroidAudioPermission && window.onAndroidAudioPermission(true);");
+                    registerAudioObserver();
+                } else {
+                    android.util.Log.w("AYDIN", "Audio library scan failed", scanError);
+                    sendCachedAudioLibrary();
+                }
+                if (libraryScanPending) {
+                    libraryScanPending = false;
+                    handler.post(this::scanAudioLibrary);
+                }
+            });
+        });
     }
 
     private void releaseNativePlayer() {
@@ -438,6 +458,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         releaseNativePlayer();
+        libraryExecutor.shutdownNow();
         if (audioObserver != null) getContentResolver().unregisterContentObserver(audioObserver);
         try { unregisterReceiver(mediaControlReceiver); } catch (Exception ignored) {}
         handler.removeCallbacksAndMessages(null);
