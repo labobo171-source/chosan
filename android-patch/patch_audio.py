@@ -79,6 +79,10 @@ s = s.replace(old, new, 1)
 
 needle = """        window.onAndroidLibraryDenied = function() { showToast('برای نمایش آهنگ‌ها، اجازه دسترسی به صدا را فعال کنید'); };"""
 callbacks = """
+        let nativeSpectrum = null;
+        window.onNativeAudioSpectrum = function(values) {
+            if (Array.isArray(values) && values.length) nativeSpectrum = values;
+        };
         window.onNativeAudioPrepared = function(durationMs) {
             isPlaying = true;
             if (playlist[currentTrackIdx]) playlist[currentTrackIdx].duration = durationMs / 1000;
