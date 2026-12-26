@@ -42,7 +42,7 @@ public class MainActivity extends android.app.Activity {
     private LinearLayout root, listPanel;
     private TextView title, artist, time, status;
     private SpectrumView spectrum;
-    private Button playButton, repeatButton, shuffleButton, likeButton;
+    private TextView playButton, repeatButton, shuffleButton, likeButton;
     private MediaController controller;
     private ListenableFuture<MediaController> controllerFuture;
     private int current = 0;
@@ -84,10 +84,17 @@ public class MainActivity extends android.app.Activity {
         View topGap = new View(this);
         root.addView(topGap, new LinearLayout.LayoutParams(1, 0, .35f));
 
-        discView = new AlbumDiscView(this);
+        TextView disc = text("♫", 82, Color.WHITE);
+        disc.setGravity(Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable discBg = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                new int[]{0xff21105f, 0xff123c86, 0xff050b24});
+        discBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        discBg.setStroke(dp(4), cyan);
+        disc.setBackground(discBg);
         LinearLayout.LayoutParams discParams = new LinearLayout.LayoutParams(dp(226), dp(226));
         discParams.gravity = Gravity.CENTER;
-        root.addView(discView, discParams);
+        root.addView(disc, discParams);
 
         spectrum = new SpectrumView(this);
         LinearLayout.LayoutParams spectrumParams = new LinearLayout.LayoutParams(-1, dp(82));
