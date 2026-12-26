@@ -169,13 +169,7 @@ new = """        // Native Android audio effects.
 assert old in s, "FX button block not found"
 s = s.replace(old, new, 1)
 
-needle = "        window.onNativeAudioPrepared = function(durationMs) {"
-assert needle in s, "native callback anchor missing"
-s = s.replace(needle, """        let nativeSpectrum = null;
-        window.onNativeAudioSpectrum = function(values) {
-            if (Array.isArray(values) && values.length) nativeSpectrum = values;
-        };
-""" + needle, 1)
+# nativeSpectrum is declared once in the callback block above.
 
 old = """            const useRealData = isUsingRealAudio && analyser && audioCtx &&
                 audioCtx.state === 'running' && !realAudio.paused && !realAudio.ended;
