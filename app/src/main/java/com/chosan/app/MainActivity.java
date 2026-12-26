@@ -126,6 +126,12 @@ public class MainActivity extends Activity {
         });
         nativeLibraryView.setVisibility(View.GONE);
         nativeSettingsView = new NativeSettingsView(this);
+        android.content.SharedPreferences audioPrefs = getSharedPreferences("native_audio_settings", MODE_PRIVATE);
+        bassDb = audioPrefs.getInt("bass", 4);
+        midDb = audioPrefs.getInt("mid", 1);
+        trebleDb = audioPrefs.getInt("treble", 6);
+        playerVolume = audioPrefs.getInt("volume", 80) / 100f;
+        spatialMode = audioPrefs.getString("spatial", "speakers");
         nativeSettingsView.setCallbacks(new NativeSettingsView.Callbacks() {
             @Override public void onBack() { showNativePlayer(); }
             @Override public void onEqualizer(int bass, int mid, int treble) { new MediaBridge().setEqualizer(bass, mid, treble); }
