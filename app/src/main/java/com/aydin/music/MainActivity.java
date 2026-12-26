@@ -14,6 +14,8 @@ import android.provider.MediaStore;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -40,6 +42,7 @@ public class MainActivity extends AppCompatActivity {
     private final List<Integer> favorites = new ArrayList<>();
     private LinearLayout root, listPanel;
     private TextView title, artist, time, status;
+    private SpectrumView spectrum;
     private Button playButton, repeatButton, shuffleButton, likeButton;
     private MediaController controller;
     private ListenableFuture<MediaController> controllerFuture;
@@ -72,6 +75,8 @@ public class MainActivity extends AppCompatActivity {
         disc.setBackgroundColor(Color.rgb(12,27,57));
         LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(230,230); dp.gravity=Gravity.CENTER;
         root.addView(disc,dp);
+        spectrum = new SpectrumView(this);
+        root.addView(spectrum,new LinearLayout.LayoutParams(-1,82));
         title = text("هیچ آهنگی انتخاب نشده",22,Color.WHITE); title.setGravity(Gravity.CENTER);
         root.addView(title,new LinearLayout.LayoutParams(-1,48));
         artist = text("برای اسکن موسیقی، کتابخانه را باز کنید",13,Color.LTGRAY); artist.setGravity(Gravity.CENTER);
@@ -85,11 +90,7 @@ public class MainActivity extends AppCompatActivity {
         addButton(controls,"⏭",v->next());
         addButton(controls,"⇄",v->{shuffle=!shuffle; Toast.makeText(this,shuffle?"Shuffle روشن":"Shuffle خاموش",Toast.LENGTH_SHORT).show();});
         root.addView(controls);
-        LinearLayout actions = row();
-        likeButton=addButton(actions,"♡",v->toggleFavorite());
-        addButton(actions,"اشتراک",v->shareCurrent());
-        addButton(actions,"حذف",v->deleteCurrent());
-        root.addView(actions);
+        likeButton = null;
         LinearLayout fx = row();
         addButton(fx,"3D Speakers",v->showFxInfo("3D Speakers"));
         addButton(fx,"Surround",v->showFxInfo("3D Surround"));
@@ -161,7 +162,7 @@ public class MainActivity extends AppCompatActivity {
     private void updateTrackInfo() {
         if(tracks.isEmpty())return;
         Track t=tracks.get(current); title.setText(t.name); artist.setText(t.artist);
-        likeButton.setText(favorites.contains(current)?"♥":"♡");
+
     }
     private void togglePlay() {
         if(controller==null)return;
@@ -205,16 +206,32 @@ public class MainActivity extends AppCompatActivity {
         super.onActivityResult(req,result,data); if(req==71&&result==RESULT_OK)scanMusic();
     }
     private void showLibrary() {
-        if(tracks.isEmpty()){scanMusic();if(tracks.isEmpty()){Toast.makeText(this,"آهنگی پیدا نشد",Toast.LENGTH_SHORT).show();return;}}
-        String[] names=new String[tracks.size()];
-        for(int i=0;i<tracks.size();i++)names[i]=tracks.get(i).name+" — "+tracks.get(i).artist;
-        new AlertDialog.Builder(this).setTitle("کتابخانه AYDIN").setItems(names,(d,w)->playTrack(w,true)).setPositiveButton("بستن",null).show();
+        if(tracks.isEmpty()) scanMusic();
+        AlertDialog dialog = new AlertDialog.Builder(this).create();
+        LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(18,12,18,12); panel.setBackgroundColor(Color.rgb(5,8,20));
+        TextView heading=text("کتابخانه موسیقی",21,cyan); heading.setGravity(Gravity.CENTER); panel.addView(heading,new LinearLayout.LayoutParams(-1,48));
+        EditText search=new EditText(this); search.setSingleLine(true); search.setHint("جست‌وجوی آهنگ یا خواننده"); search.setTextColor(Color.WHITE); search.setHintTextColor(Color.LTGRAY); panel.addView(search);
+        ScrollView scroll=new ScrollView(this); LinearLayout rows=new LinearLayout(this); rows.setOrientation(LinearLayout.VERTICAL); scroll.addView(rows); panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        Runnable refresh=()->{ rows.removeAllViews(); String q=search.getText().toString().toLowerCase(java.util.Locale.ROOT);
+          for(int i=0;i<tracks.size();i++){ final int index=i; Track t=tracks.get(i); if(!t.name.toLowerCase(java.util.Locale.ROOT).contains(q)&&!t.artist.toLowerCase(java.util.Locale.ROOT).contains(q))continue;
+            LinearLayout item=row(); TextView name=text(t.name+" — "+t.artist,14,Color.WHITE); name.setOnClickListener(v->{playTrack(index,true);dialog.dismiss();}); item.addView(name,new LinearLayout.LayoutParams(0,60,1));
+            Button share=smallAction("↗"); share.setOnClickListener(v->shareTrack(index)); item.addView(share);
+            Button fav=smallAction(favorites.contains(index)?"♥":"♡"); fav.setOnClickListener(v->{if(favorites.contains(index))favorites.remove((Integer)index);else favorites.add(index);fav.setText(favorites.contains(index)?"♥":"♡");}); item.addView(fav);
+            Button del=smallAction("⌫"); del.setOnClickListener(v->deleteTrack(index)); item.addView(del); rows.addView(item);
+          } };
+        search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){} public void onTextChanged(CharSequence s,int st,int before,int count){refresh.run();} public void afterTextChanged(android.text.Editable e){}});
+        refresh.run(); dialog.setView(panel); dialog.setButton(AlertDialog.BUTTON_NEGATIVE,"بستن",(d,w)->{}); dialog.show();
+        dialog.getWindow().setLayout((int)(getResources().getDisplayMetrics().widthPixels*.96),(int)(getResources().getDisplayMetrics().heightPixels*.82));
     }
+    private Button smallAction(String label){ Button b=new Button(this); b.setText(label); b.setTextColor(Color.WHITE); b.setTextSize(17); b.setMinWidth(42); b.setPadding(0,0,0,0); b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(13,31,62))); return b; }
+    private void shareTrack(int index){ Track t=tracks.get(index); Intent i=new Intent(Intent.ACTION_SEND); i.setType("audio/*"); i.putExtra(Intent.EXTRA_STREAM,t.uri); i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); startActivity(Intent.createChooser(i,"اشتراک‌گذاری آهنگ")); }
+    private void deleteTrack(int index){ Track t=tracks.get(index); new AlertDialog.Builder(this).setTitle("حذف آهنگ").setMessage("فایل از حافظه حذف شود؟").setNegativeButton("لغو",null).setPositiveButton("حذف",(d,w)->{ try { if(Build.VERSION.SDK_INT>=30){ android.app.PendingIntent pi=MediaStore.createDeleteRequest(getContentResolver(),java.util.Collections.singletonList(t.uri)); startIntentSenderForResult(pi.getIntentSender(),71,null,0,0,0); } else { if(getContentResolver().delete(t.uri,null,null)>0)scanMusic(); } } catch(Exception e){Toast.makeText(this,"حذف انجام نشد: "+e.getMessage(),Toast.LENGTH_LONG).show();} }).show(); }
     private void showFxInfo(String fx) {
         new AlertDialog.Builder(this).setTitle(fx).setMessage("اعمال این افکت به پشتیبانی سخت‌افزار و نسخه اندروید وابسته است. در این نسخه کنترل امن افکت در حال آماده‌سازی است؛ از تقویت بیش از حد برای جلوگیری از اعوجاج و آسیب شنوایی استفاده نمی‌شود.").setPositiveButton("متوجه شدم",null).show();
     }
     @Override protected void onDestroy() {
         if(controllerFuture!=null)MediaController.releaseFuture(controllerFuture);
+        if(spectrum!=null) spectrum.stop();
         super.onDestroy();
     }
 }
