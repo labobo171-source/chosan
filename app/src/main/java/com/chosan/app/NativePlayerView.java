@@ -102,7 +102,14 @@ public final class NativePlayerView extends View {
         circle(c,w-dp(37),titleY+dp(1),dp(5),white);
         txt(c,trackTitle,cx,titleY+dp(7),23,white,true,Paint.Align.CENTER);
         txt(c,trackArtist,cx,titleY+dp(35),17,0xffa9c5e8,true,Paint.Align.CENTER);
-        txt(c,time(positionMs)+" / "+time(durationMs),cx,cy+ar*.91f,13,white,true,Paint.Align.CENTER);
+
+        // Playback progress belongs below track information, never over album artwork.
+        float barY=h*.535f;
+        round(c,pad,barY,w-pad,barY+dp(3),dp(2),0xff1a2b4d,0,0);
+        float progressWidth=(w-2*pad)*prog;
+        if(progressWidth>dp(2))round(c,pad,barY,pad+progressWidth,barY+dp(3),dp(2),cyan,0,0);
+        txt(c,time(positionMs),pad,barY+dp(22),11,0xffb6c8e3,false,Paint.Align.LEFT);
+        txt(c,time(durationMs),w-pad,barY+dp(22),11,0xffb6c8e3,false,Paint.Align.RIGHT);
 
         // Five large transport controls
         float controlsY=h*.60f;
@@ -149,7 +156,7 @@ public final class NativePlayerView extends View {
             else if(y>=h*.72f&&y<=h*.79f){float fw=(w-2*pad-dp(20))/3;a=x<pad+fw+dp(4)?"speakers":x<pad+2*fw+dp(14)?"surround":"treble";}
             else if(y>=h*.57f&&y<=h*.67f){float dx=x-w/2f;if(Math.abs(dx)<dp(49)){playing=!playing;invalidate();a="play";}else if(dx<-dp(100))a="repeat";else if(dx<-dp(32))a="previous";else if(dx>dp(100))a="shuffle";else a="next";}
             else if(y>=h*.425f&&y<=h*.50f){if(x<w*.22f){favorite=!favorite;invalidate();a="favorite";}else if(x>w*.78f)a="share";}
-            else if(y>=h*.15f&&y<=h*.38f&&seekActions!=null&&durationMs>0){float ratio=Math.max(0,Math.min(1,x/w));seekActions.onSeek((int)(durationMs*ratio));return true;}
+            else if(y>=h*.525f&&y<=h*.565f&&seekActions!=null&&durationMs>0){float ratio=Math.max(0,Math.min(1,(x-pad)/(w-2*pad)));seekActions.onSeek((int)(durationMs*ratio));return true;}
             else if(y<dp(60)){a=x>w-dp(55)?"settings":x>w-dp(160)?"player":null;}
             if(actions!=null&&a!=null)actions.onAction(a);return true;
         }return true;
