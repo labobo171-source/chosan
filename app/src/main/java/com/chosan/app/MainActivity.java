@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
     private final ExecutorService libraryExecutor=Executors.newSingleThreadExecutor();
     private JSONArray audioTracks=new JSONArray();
     private int currentTrackIndex=-1, audioTrackCount=0;
-    private boolean libraryScanInProgress=false, libraryScanPending=false, shuffleEnabled=false;
+    private boolean libraryScanInProgress=false, libraryScanPending=false, shuffleEnabled=false, repeatOne=false, trebleBoost=false;
     private float playerVolume=0.8f;
     private int bassDb=4, midDb=1, trebleDb=6, spatialStrength=1000;
     private String spatialMode="speakers", currentTitle="AYDIN Music Player", currentArtist="هنوز آهنگی انتخاب نشده است";
@@ -164,7 +164,7 @@ public class MainActivity extends Activity {
         target.bringToFront();
     }
     private void showNativeHome(){if(nativeHomeView==null)return;nativeHomeView.setTrack(currentTitle,currentArtist,audioTrackCount);nativeHomeView.setPlaying(nativePlayer!=null&&isPlaying());showOnly(nativeHomeView);}
-    private void showNativePlayer(){if(nativePlayerView==null)return;nativePlayerView.setTrack(currentTitle,currentArtist,safeDuration());nativePlayerView.setPlaying(nativePlayer!=null&&isPlaying());nativePlayerView.setFavorite(isCurrentFavorite());showOnly(nativePlayerView);}
+    private void showNativePlayer(){if(nativePlayerView==null)return;nativePlayerView.setTrack(currentTitle,currentArtist,safeDuration());nativePlayerView.setPlaying(nativePlayer!=null&&isPlaying());nativePlayerView.setFavorite(isCurrentFavorite());nativePlayerView.setShuffle(shuffleEnabled);nativePlayerView.setRepeat(repeatOne);showOnly(nativePlayerView);}
     private void showNativeLibrary(boolean favorites){nativeLibraryView.setTracks(audioTracks);nativeLibraryView.showFavorites(favorites);showOnly(nativeLibraryView);}
     private void showNativeSettings(){showOnly(nativeSettingsView);}
     private boolean isPlaying(){try{return nativePlayer!=null&&nativePlayer.isPlaying();}catch(IllegalStateException e){return false;}}
@@ -175,7 +175,10 @@ public class MainActivity extends Activity {
         if("play".equals(action))togglePlayback();
         else if("previous".equals(action))playAdjacentTrack(false);
         else if("next".equals(action))playAdjacentTrack(true);
-        else if("shuffle".equals(action)){shuffleEnabled=!shuffleEnabled;Toast.makeText(this,shuffleEnabled?"پخش تصادفی روشن شد":"پخش تصادفی خاموش شد",Toast.LENGTH_SHORT).show();}
+        else if("shuffle".equals(action)){shuffleEnabled=!shuffleEnabled;nativePlayerView.setShuffle(shuffleEnabled);Toast.makeText(this,shuffleEnabled?"پخش تصادفی روشن شد":"پخش تصادفی خاموش شد",Toast.LENGTH_SHORT).show();}
+        else if("repeat".equals(action)){repeatOne=!repeatOne;nativePlayerView.setRepeat(repeatOne);Toast.makeText(this,repeatOne?"تکرار همین آهنگ روشن شد":"تکرار آهنگ خاموش شد",Toast.LENGTH_SHORT).show();}
+        else if("share".equals(action)){String uri=currentTrackUri();if(!uri.isEmpty())shareTrack(uri,currentTitle,currentArtist);}
+        else if("treble".equals(action)){trebleBoost=!trebleBoost;trebleDb=trebleBoost?12:6;setEqualizerValues(bassDb,midDb,trebleDb);Toast.makeText(this,trebleBoost?"تقویت صدای زیر روشن شد":"تقویت صدای زیر خاموش شد",Toast.LENGTH_SHORT).show();}
         else if("favorite".equals(action))toggleCurrentFavorite();
         else if("speakers".equals(action))setSpatialMode("speakers".equals(spatialMode)?"off":"speakers");
         else if("surround".equals(action))setSpatialMode("surround".equals(spatialMode)?"off":"surround");
@@ -302,7 +305,7 @@ public class MainActivity extends Activity {
             nativePlayer.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
             nativePlayer.setVolume(playerVolume,playerVolume);nativePlayer.setDataSource(this,Uri.parse(uriText));
             nativePlayer.setOnPreparedListener(mp->{try{mp.setVolume(playerVolume,playerVolume);mp.start();nativePlayerView.setTrack(currentTitle,currentArtist,mp.getDuration());nativePlayerView.setPlaying(true);nativeHomeView.setTrack(currentTitle,currentArtist,audioTrackCount);nativeHomeView.setPlaying(true);applySpatialEffect();applyEqualizer();startVisualizer();updatePlaybackNotification(true);handler.post(progressRunnable);}catch(Exception e){android.util.Log.e("AYDIN","Audio start failed",e);Toast.makeText(this,"پخش این فایل ممکن نیست.",Toast.LENGTH_SHORT).show();releaseNativePlayer();}});
-            nativePlayer.setOnCompletionListener(mp->{nativePlayerView.setPlaying(false);nativePlayerView.setProgress(mp.getDuration(),mp.getDuration());nativeHomeView.setPlaying(false);handler.removeCallbacks(progressRunnable);updatePlaybackNotification(false);playAdjacentTrack(true);});
+            nativePlayer.setOnCompletionListener(mp->{nativePlayerView.setPlaying(false);nativePlayerView.setProgress(mp.getDuration(),mp.getDuration());nativeHomeView.setPlaying(false);handler.removeCallbacks(progressRunnable);updatePlaybackNotification(false);if(repeatOne)playTrackAt(currentTrackIndex);else playAdjacentTrack(true);});
             nativePlayer.setOnErrorListener((mp,what,extra)->{handler.removeCallbacks(progressRunnable);nativePlayerView.setPlaying(false);nativeHomeView.setPlaying(false);Toast.makeText(this,"خطا در پخش فایل صوتی.",Toast.LENGTH_SHORT).show();return true;});
             nativePlayer.prepareAsync();
         }catch(Exception e){android.util.Log.e("AYDIN","Could not prepare audio",e);Toast.makeText(this,"بازکردن آهنگ ممکن نیست.",Toast.LENGTH_SHORT).show();releaseNativePlayer();}
