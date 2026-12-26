@@ -154,7 +154,7 @@ old = """        // Audio Effects Pill Buttons
         document.querySelectorAll('.fx-pill').forEach(btn => {
             btn.addEventListener('click', () => {
                 btn.classList.toggle('active');
-                showToast(`\${btn.textContent.trim()} \${btn.classList.contains('active') ? 'فعال' : 'غیرفعال'} شد`);
+                showToast(`${btn.textContent.trim()} ${btn.classList.contains('active') ? 'فعال' : 'غیرفعال'} شد`);
             });
         });"""
 new = """        // Native Android audio effects.
