@@ -15,6 +15,11 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      - name: Extract Android project
+        run: |
+          unzip -o AYDIN-WebView-Android-v2.zip -d /tmp/aydin-project
+          cp -R /tmp/aydin-project/AYDIN-WebView-Android-v2/. .
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
