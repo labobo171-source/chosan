@@ -21,6 +21,7 @@ jobs:
           cp -R /tmp/aydin-project/AYDIN-WebView-Android-v2/. .
           mkdir -p app/src/main/java/com/aydin/webview
           cp android-patch/MainActivity.java app/src/main/java/com/aydin/webview/MainActivity.java
+          python3 android-patch/patch_audio.py
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
