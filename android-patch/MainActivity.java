@@ -94,14 +94,15 @@ public class MainActivity extends Activity {
         return Manifest.permission.READ_EXTERNAL_STORAGE;
     }
     private boolean hasAudioPermission() { return checkSelfPermission(audioPermission()) == PackageManager.PERMISSION_GRANTED; }
+    private boolean hasVisualizerPermission() { return Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
     private void requestAudioPermissionIfNeeded() {
-        if (!hasAudioPermission()) requestPermissions(new String[]{audioPermission()}, AUDIO_PERMISSION_REQUEST);
+        if (!hasAudioPermission() || !hasVisualizerPermission()) requestPermissions(new String[]{audioPermission(), Manifest.permission.RECORD_AUDIO}, AUDIO_PERMISSION_REQUEST);
         else sendLibraryToPage();
     }
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == AUDIO_PERMISSION_REQUEST) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) sendLibraryToPage();
+            if (hasAudioPermission()) sendLibraryToPage();
             else if (webView != null) webView.evaluateJavascript("window.onAndroidLibraryDenied && window.onAndroidLibraryDenied()", null);
         }
     }
