@@ -93,24 +93,21 @@ public final class NativePlayerView extends View {
         buttonCircle(c,dp(48),titleY+dp(1),dp(31),0xff163d91,0xff247fff);
         txt(c,favorite?"♥":"♥",dp(48),titleY+dp(10),29,0xffff315f,true,Paint.Align.CENTER);
         buttonCircle(c,w-dp(48),titleY+dp(1),dp(31),0xff163d91,0xff247fff);
-        txt(c,"•",w-dp(48),titleY+dp(7),27,white,true,Paint.Align.CENTER);
-        txt(c,"●",w-dp(48)-dp(8),titleY+dp(2),10,white,true,Paint.Align.CENTER);
-        txt(c,"●",w-dp(48)+dp(8),titleY+dp(2),10,white,true,Paint.Align.CENTER);
+        fill(white);p.setStrokeWidth(dp(2.4f));p.setStrokeCap(Paint.Cap.ROUND);
+        c.drawLine(w-dp(48),titleY-dp(7),w-dp(59),titleY,p);
+        c.drawLine(w-dp(48),titleY-dp(7),w-dp(37),titleY,p);
+        c.drawLine(w-dp(48),titleY-dp(7),w-dp(48),titleY+dp(9),p);
+        circle(c,w-dp(48),titleY-dp(8),dp(5),white);
+        circle(c,w-dp(59),titleY+dp(1),dp(5),white);
+        circle(c,w-dp(37),titleY+dp(1),dp(5),white);
         txt(c,trackTitle,cx,titleY+dp(7),23,white,true,Paint.Align.CENTER);
         txt(c,trackArtist,cx,titleY+dp(35),17,0xffa9c5e8,true,Paint.Align.CENTER);
         txt(c,time(positionMs)+" / "+time(durationMs),cx,cy+ar*.91f,13,white,true,Paint.Align.CENTER);
 
-        // Progress line
-        float barY=h*.535f;round(c,pad,barY,w-pad,barY+dp(3),dp(2),0xff172c50,0,0);
-        round(c,pad,barY,pad+(w-2*pad)*prog,barY+dp(3),dp(2),cyan,0,0);
-        txt(c,time(positionMs),pad,barY+dp(22),11,0xffb6c8e3,false,Paint.Align.LEFT);
-        txt(c,time(durationMs),w-pad,barY+dp(22),11,0xffb6c8e3,false,Paint.Align.RIGHT);
-
         // Five large transport controls
-        float controlsY=h*.625f;
+        float controlsY=h*.60f;
         transport(c,cx-dp(137),controlsY,dp(34),shuffle?0xff075c9c:0xff111a3a,shuffle?cyan:0xff304c88);
-        txt(c,"⟳",cx-dp(137),controlsY+dp(9),31,shuffle?cyan:0xffa9c9ed,true,Paint.Align.CENTER);
-        txt(c,repeat?"↻":"↔",cx-dp(137),controlsY+dp(9),26,repeat?cyan:0xffa9c9ed,true,Paint.Align.CENTER);
+        txt(c,repeat?"↻":"⇄",cx-dp(137),controlsY+dp(9),29,repeat?cyan:0xffa9c9ed,true,Paint.Align.CENTER);
         transport(c,cx-dp(67),controlsY,dp(32),0xff111a3a,0xff304c88);
         txt(c,"|◀",cx-dp(67),controlsY+dp(8),25,white,true,Paint.Align.CENTER);
         transport(c,cx,controlsY,dp(48),0xff092e68,0xff11baff);
@@ -150,9 +147,9 @@ public final class NativePlayerView extends View {
         if(e.getAction()==MotionEvent.ACTION_UP){float w=getWidth(),h=getHeight(),x=e.getX(),y=e.getY(),pad=dp(18);String a=null;
             float navY=h-dp(82);if(y>=navY){int tab=Math.min(4,Math.max(0,(int)(x/(w/5f))));a=new String[]{"home","library","favorites","equalizer","settings"}[tab];}
             else if(y>=h*.72f&&y<=h*.79f){float fw=(w-2*pad-dp(20))/3;a=x<pad+fw+dp(4)?"speakers":x<pad+2*fw+dp(14)?"surround":"treble";}
-            else if(y>=h*.59f&&y<=h*.68f){float dx=x-w/2f;if(Math.abs(dx)<dp(49)){playing=!playing;invalidate();a="play";}else if(dx<-dp(100))a="repeat";else if(dx<-dp(32))a="previous";else if(dx>dp(100))a="shuffle";else a="next";}
+            else if(y>=h*.57f&&y<=h*.67f){float dx=x-w/2f;if(Math.abs(dx)<dp(49)){playing=!playing;invalidate();a="play";}else if(dx<-dp(100))a="repeat";else if(dx<-dp(32))a="previous";else if(dx>dp(100))a="shuffle";else a="next";}
             else if(y>=h*.425f&&y<=h*.50f){if(x<w*.22f){favorite=!favorite;invalidate();a="favorite";}else if(x>w*.78f)a="share";}
-            else if(y>=h*.525f&&y<=h*.56f){if(seekActions!=null&&durationMs>0)seekActions.onSeek((int)(durationMs*Math.max(0,Math.min(1,(x-pad)/(w-2*pad)))));return true;}
+            else if(y>=h*.15f&&y<=h*.38f&&seekActions!=null&&durationMs>0){float ratio=Math.max(0,Math.min(1,x/w));seekActions.onSeek((int)(durationMs*ratio));return true;}
             else if(y<dp(60)){a=x>w-dp(55)?"settings":x>w-dp(160)?"player":null;}
             if(actions!=null&&a!=null)actions.onAction(a);return true;
         }return true;
