@@ -125,10 +125,6 @@ new = """            if (window.AydinAndroid && isUsingRealAudio) {
 assert old in s, "seek pattern not found"
 s = s.replace(old, new, 1)
 
-p.write_text(s, encoding="utf-8")
-print("Patched Android native playback bridge in index.html")
-
-
 # Connect the controls to the native Android audio session.
 old = """        window.updateFilter = function(type, val) {
             if (!audioCtx) return;
@@ -217,6 +213,11 @@ new = """                    const highBin = Math.min(bins.length - 1,
                     rightHeight = 5 + Math.min(1, bins[highBin] / scale) * 88 * centerWeight;"""
 assert old in s, "spectrum right bins block not found"
 s = s.replace(old, new, 1)
+
+
+p.write_text(s, encoding="utf-8")
+print("Patched Android native playback bridge in index.html")
+
 
 p.write_text(s, encoding="utf-8")
 print("Patched native effects and spectrum controls")
