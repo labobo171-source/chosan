@@ -2,6 +2,7 @@ package com.chosan.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.RecoverableSecurityException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.IntentFilter;
@@ -31,14 +32,16 @@ import android.view.View;
 import android.widget.FrameLayout;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.util.Collections;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
-    private static final int FILE_CHOOSER_REQUEST = 4102, AUDIO_PERMISSION_REQUEST = 4103, NOTIFICATION_PERMISSION_REQUEST = 4104;
+    private static final int FILE_CHOOSER_REQUEST = 4102, AUDIO_PERMISSION_REQUEST = 4103, NOTIFICATION_PERMISSION_REQUEST = 4104, DELETE_PERMISSION_REQUEST = 4110;
     private WebView webView;
     private NativePlayerView nativePlayerView;
     private NativeLibraryView nativeLibraryView;
+    private Uri pendingDeleteUri;
     private FrameLayout rootLayout;
     private ValueCallback<Uri[]> filePathCallback;
     private ContentObserver audioObserver;
@@ -116,6 +119,9 @@ public class MainActivity extends Activity {
         nativeLibraryView.setCallbacks(new NativeLibraryView.Callbacks() {
             @Override public void onBack() { showNativePlayer(); }
             @Override public void onTrackSelected(String uri, String title, String artist) { showNativePlayer(); playNative(uri, title, artist); }
+            @Override public void onShare(String uri, String title, String artist) { new ShareBridge().shareTrack(uri, title, artist); }
+            @Override public void onDelete(String uri, String title) { requestDeleteAudio(uri); }
+            @Override public void onFavoriteChanged(String uri, boolean favorite) { runJs("window.onNativeFavoriteChanged && window.onNativeFavoriteChanged(" + JSONObject.quote(uri) + "," + favorite + ");"); }
         });
         nativeLibraryView.setVisibility(View.GONE);
         rootLayout.addView(webView, new FrameLayout.LayoutParams(-1, -1));
@@ -193,6 +199,26 @@ public class MainActivity extends Activity {
         else if ("library".equals(action) || "favorites".equals(action)) showNativeLibrary("favorites".equals(action));
         else if ("settings".equals(action)) { hideNativePlayer(); runJs("document.querySelector('[data-tab=settings]').click();"); }
         else if ("home".equals(action)) hideNativePlayer();
+    }
+    private void requestDeleteAudio(String uriText) {
+        try {
+            Uri uri = Uri.parse(uriText);
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.app.PendingIntent request = MediaStore.createDeleteRequest(getContentResolver(), Collections.singletonList(uri));
+                startIntentSenderForResult(request.getIntentSender(), DELETE_PERMISSION_REQUEST, null, 0, 0, 0);
+            } else {
+                int deleted = getContentResolver().delete(uri, null, null);
+                if (deleted > 0) scanAudioLibrary();
+                else android.widget.Toast.makeText(this, "امکان حذف این فایل وجود ندارد.", android.widget.Toast.LENGTH_LONG).show();
+            }
+        } catch (RecoverableSecurityException recoverable) {
+            pendingDeleteUri = Uri.parse(uriText);
+            try { startIntentSenderForResult(recoverable.getUserAction().getActionIntent().getIntentSender(), DELETE_PERMISSION_REQUEST, null, 0, 0, 0); }
+            catch (Exception error) { android.widget.Toast.makeText(this, "درخواست اجازه حذف انجام نشد.", android.widget.Toast.LENGTH_LONG).show(); }
+        } catch (Exception error) {
+            android.util.Log.e("AYDIN", "Audio delete request failed", error);
+            android.widget.Toast.makeText(this, "حذف آهنگ انجام نشد.", android.widget.Toast.LENGTH_LONG).show();
+        }
     }
     private void runJs(String script) { if (webView != null && pageReady) webView.post(() -> webView.evaluateJavascript(script, null)); }
     private void registerAudioObserver() {
@@ -482,6 +508,7 @@ public class MainActivity extends Activity {
                 applyEqualizer();
             });
         }
+        @JavascriptInterface public void setFavorite(String uri, boolean favorite) { runOnUiThread(() -> { if (nativeLibraryView != null) nativeLibraryView.setFavorite(uri, favorite); }); }
         @JavascriptInterface public void setVolume(float value) {
             playerVolume = Math.max(0f, Math.min(1f, value));
             runOnUiThread(() -> { if (nativePlayer != null) nativePlayer.setVolume(playerVolume, playerVolume); });
@@ -515,6 +542,14 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == DELETE_PERMISSION_REQUEST) {
+            if (resultCode == RESULT_OK && pendingDeleteUri != null && Build.VERSION.SDK_INT == 29) {
+                try { getContentResolver().delete(pendingDeleteUri, null, null); } catch (Exception ignored) {}
+            }
+            pendingDeleteUri = null;
+            if (resultCode == RESULT_OK) scanAudioLibrary();
+            return;
+        }
         if (requestCode == FILE_CHOOSER_REQUEST && filePathCallback != null) {
             Uri[] results = null;
             if (resultCode == RESULT_OK && data != null) {
