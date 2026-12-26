@@ -110,6 +110,7 @@ public class MainActivity extends Activity {
         nativePlayerView = new NativePlayerView(this);
         nativePlayerView.setVisibility(View.GONE);
         nativePlayerView.setActions(action -> handleNativePlayerAction(action));
+        nativePlayerView.setSeekActions(position -> { if (nativePlayer != null) try { nativePlayer.seekTo(position); } catch (IllegalStateException ignored) {} });
         rootLayout.addView(webView, new FrameLayout.LayoutParams(-1, -1));
         rootLayout.addView(nativePlayerView, new FrameLayout.LayoutParams(-1, -1));
         setContentView(rootLayout);
@@ -174,7 +175,7 @@ public class MainActivity extends Activity {
         else if ("library".equals(action) || "favorites".equals(action) || "settings".equals(action)) {
             hideNativePlayer();
             runJs("var t=document.querySelector('[data-tab=" + action + "]');if(t)t.click();");
-        } else if ("home".equals(action) || "player".equals(action)) hideNativePlayer();
+        } else if ("home".equals(action)) hideNativePlayer();
     }
     private void runJs(String script) { if (webView != null && pageReady) webView.post(() -> webView.evaluateJavascript(script, null)); }
     private void registerAudioObserver() {
@@ -317,6 +318,7 @@ public class MainActivity extends Activity {
             });
             nativePlayer.setOnCompletionListener(mp -> {
                 handler.removeCallbacks(progressRunnable);
+                if (nativePlayerView != null) { nativePlayerView.setPlaying(false); nativePlayerView.setProgress(mp.getDuration(), mp.getDuration()); }
                 runJs("window.onNativeAudioEnded && window.onNativeAudioEnded();");
             });
             nativePlayer.setOnErrorListener((mp, what, extra) -> {
@@ -526,6 +528,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
     @Override public void onBackPressed() {
+        if (nativePlayerView != null && nativePlayerView.getVisibility() == View.VISIBLE) { hideNativePlayer(); return; }
         if (webView != null && webView.canGoBack()) webView.goBack(); else super.onBackPressed();
     }
 }
