@@ -75,7 +75,7 @@ public class MainActivity extends Activity {
             String command = intent.getStringExtra("command");
             if ("play".equals(command)) { if (nativePlayer != null) try { nativePlayer.start(); updatePlaybackNotification(true); handler.post(progressRunnable); } catch (Exception ignored) {} }
             else if ("pause".equals(command)) { if (nativePlayer != null && nativePlayer.isPlaying()) nativePlayer.pause();
-            if (visualizer != null) try { visualizer.setEnabled(false); } catch (Exception ignored) {} updatePlaybackNotification(false); handler.removeCallbacks(progressRunnable); }
+            if (visualizer != null) try { visualizer.setEnabled(false); } catch (Exception ignored) {} updatePlaybackNotification(false); handler.removeCallbacks(progressRunnable); if (nativePlayerView != null) nativePlayerView.setPlaying(false); if (nativeHomeView != null) nativeHomeView.setPlaying(false); }
             else if ("next".equals(command)) runJs("document.getElementById('nextBtn').click();");
             else if ("previous".equals(command)) runJs("document.getElementById('prevBtn').click();");
         }
@@ -244,8 +244,9 @@ public class MainActivity extends Activity {
                 updatePlaybackNotification(false);
                 handler.removeCallbacks(progressRunnable);
                 nativePlayerView.setPlaying(false);
+                if (nativeHomeView != null) nativeHomeView.setPlaying(false);
             } else {
-                try { nativePlayer.start(); startVisualizer(); updatePlaybackNotification(true); if (nativePlayerView != null) nativePlayerView.setPlaying(true); handler.post(progressRunnable); }
+                try { nativePlayer.start(); startVisualizer(); updatePlaybackNotification(true); if (nativePlayerView != null) nativePlayerView.setPlaying(true); if (nativeHomeView != null) nativeHomeView.setPlaying(true); handler.post(progressRunnable); }
                 catch (Exception ignored) {}
                 nativePlayerView.setPlaying(true);
             }
@@ -429,10 +430,13 @@ public class MainActivity extends Activity {
             nativePlayer.setOnCompletionListener(mp -> {
                 handler.removeCallbacks(progressRunnable);
                 if (nativePlayerView != null) { nativePlayerView.setPlaying(false); nativePlayerView.setProgress(mp.getDuration(), mp.getDuration()); }
+                if (nativeHomeView != null) nativeHomeView.setPlaying(false);
                 runJs("window.onNativeAudioEnded && window.onNativeAudioEnded();");
             });
             nativePlayer.setOnErrorListener((mp, what, extra) -> {
                 handler.removeCallbacks(progressRunnable);
+                if (nativePlayerView != null) nativePlayerView.setPlaying(false);
+                if (nativeHomeView != null) nativeHomeView.setPlaying(false);
                 runJs("window.onNativeAudioError && window.onNativeAudioError();");
                 return true;
             });
@@ -550,10 +554,11 @@ public class MainActivity extends Activity {
             if (nativePlayer != null && nativePlayer.isPlaying()) nativePlayer.pause();
             updatePlaybackNotification(false);
             if (nativePlayerView != null) nativePlayerView.setPlaying(false);
+            if (nativeHomeView != null) nativeHomeView.setPlaying(false);
             handler.removeCallbacks(progressRunnable);
         }); }
         @JavascriptInterface public void resume() { runOnUiThread(() -> {
-            if (nativePlayer != null) try { nativePlayer.start(); startVisualizer(); updatePlaybackNotification(true); handler.post(progressRunnable); } catch (IllegalStateException ignored) {}
+            if (nativePlayer != null) try { nativePlayer.start(); startVisualizer(); updatePlaybackNotification(true); if (nativePlayerView != null) nativePlayerView.setPlaying(true); if (nativeHomeView != null) nativeHomeView.setPlaying(true); handler.post(progressRunnable); } catch (IllegalStateException ignored) {}
         }); }
         @JavascriptInterface public void seekTo(int ms) { runOnUiThread(() -> {
             if (nativePlayer != null) try { nativePlayer.seekTo(Math.max(0, ms)); } catch (IllegalStateException ignored) {}
