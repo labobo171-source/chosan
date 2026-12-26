@@ -42,6 +42,8 @@ public class MainActivity extends Activity {
     private NativePlayerView nativePlayerView;
     private NativeLibraryView nativeLibraryView;
     private NativeSettingsView nativeSettingsView;
+    private NativeHomeView nativeHomeView;
+    private int audioTrackCount = 0;
     private Uri pendingDeleteUri;
     private FrameLayout rootLayout;
     private ValueCallback<Uri[]> filePathCallback;
@@ -94,6 +96,7 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
                 pageReady = true;
+                showNativeHome();
                 runJs("(function(){var logo=document.querySelector('.glow-title');if(logo){logo.title='برای بازکردن پخش‌کننده Native دوبار لمس کنید';logo.addEventListener('dblclick',function(){if(window.AndroidMedia)AndroidMedia.openNativePlayer();});}})();");
             }
         });
@@ -139,11 +142,26 @@ public class MainActivity extends Activity {
             @Override public void onSpatial(String mode) { new MediaBridge().setSpatialEffect(mode, 1000); }
         });
         nativeSettingsView.setVisibility(View.GONE);
+        nativeHomeView = new NativeHomeView(this);
+        nativeHomeView.setCallbacks(new NativeHomeView.Callbacks() {
+            @Override public void onPlayer() { showNativePlayer(); }
+            @Override public void onPlay() { handleNativePlayerAction("play"); }
+            @Override public void onLibrary() { showNativeLibrary(false); }
+            @Override public void onFavorites() { showNativeLibrary(true); }
+            @Override public void onSettings() { showNativeSettings(); }
+            @Override public void onImport() {
+                webView.setVisibility(View.VISIBLE);
+                nativeHomeView.setVisibility(View.GONE);
+                runJs("document.getElementById('audioFileInput').click();");
+            }
+        });
         rootLayout.addView(webView, new FrameLayout.LayoutParams(-1, -1));
         rootLayout.addView(nativePlayerView, new FrameLayout.LayoutParams(-1, -1));
         rootLayout.addView(nativeLibraryView, new FrameLayout.LayoutParams(-1, -1));
         rootLayout.addView(nativeSettingsView, new FrameLayout.LayoutParams(-1, -1));
+        rootLayout.addView(nativeHomeView, new FrameLayout.LayoutParams(-1, -1));
         setContentView(rootLayout);
+        webView.setVisibility(View.GONE);
         IntentFilter mediaFilter = new IntentFilter(PlaybackNotificationService.ACTION_CONTROL);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaControlReceiver, mediaFilter, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(mediaControlReceiver, mediaFilter);
@@ -165,11 +183,23 @@ public class MainActivity extends Activity {
             else runJs("window.onAndroidAudioPermission && window.onAndroidAudioPermission(false);");
         }
     }
+    private void showNativeHome() {
+        if (nativeHomeView == null || rootLayout == null) return;
+        webView.setVisibility(View.GONE);
+        nativePlayerView.setVisibility(View.GONE);
+        nativeLibraryView.setVisibility(View.GONE);
+        nativeSettingsView.setVisibility(View.GONE);
+        nativeHomeView.setTrack(currentTitle, currentArtist, audioTrackCount);
+        nativeHomeView.setPlaying(nativePlayer != null && nativePlayer.isPlaying());
+        nativeHomeView.setVisibility(View.VISIBLE);
+        nativeHomeView.bringToFront();
+    }
     private void showNativePlayer() {
         if (nativePlayerView == null || rootLayout == null) return;
         nativePlayerView.setTrack(currentTitle, currentArtist, safeDuration());
         nativePlayerView.setPlaying(nativePlayer != null && nativePlayer.isPlaying());
         webView.setVisibility(View.GONE);
+        nativeHomeView.setVisibility(View.GONE);
         nativeLibraryView.setVisibility(View.GONE);
         nativeSettingsView.setVisibility(View.GONE);
         nativePlayerView.setVisibility(View.VISIBLE);
@@ -182,7 +212,9 @@ public class MainActivity extends Activity {
     private void showNativeLibrary(boolean favoritesOnly) {
         if (nativeLibraryView == null || rootLayout == null) return;
         webView.setVisibility(View.GONE);
+        nativeHomeView.setVisibility(View.GONE);
         nativePlayerView.setVisibility(View.GONE);
+        nativeSettingsView.setVisibility(View.GONE);
         nativeLibraryView.setVisibility(View.VISIBLE);
         nativeLibraryView.bringToFront();
         nativeLibraryView.showFavorites(favoritesOnly);
@@ -190,6 +222,7 @@ public class MainActivity extends Activity {
     private void showNativeSettings() {
         if (nativeSettingsView == null || rootLayout == null) return;
         webView.setVisibility(View.GONE);
+        nativeHomeView.setVisibility(View.GONE);
         nativePlayerView.setVisibility(View.GONE);
         nativeLibraryView.setVisibility(View.GONE);
         nativeSettingsView.setVisibility(View.VISIBLE);
@@ -200,6 +233,7 @@ public class MainActivity extends Activity {
         nativePlayerView.setVisibility(View.GONE);
         if (nativeLibraryView != null) nativeLibraryView.setVisibility(View.GONE);
         if (nativeSettingsView != null) nativeSettingsView.setVisibility(View.GONE);
+        if (nativeHomeView != null) nativeHomeView.setVisibility(View.GONE);
         webView.setVisibility(View.VISIBLE);
     }
     private void handleNativePlayerAction(String action) {
@@ -223,7 +257,7 @@ public class MainActivity extends Activity {
         else if ("surround".equals(action)) runJs("document.getElementById('fxSurround').click();");
         else if ("equalizer".equals(action) || "settings".equals(action)) showNativeSettings();
         else if ("library".equals(action) || "favorites".equals(action)) showNativeLibrary("favorites".equals(action));
-        else if ("home".equals(action)) hideNativePlayer();
+        else if ("home".equals(action)) showNativeHome();
     }
     private void requestDeleteAudio(String uriText) {
         try {
@@ -262,6 +296,8 @@ public class MainActivity extends Activity {
             try {
                 JSONArray tracks = new JSONArray(cached);
                 nativeLibraryView.setTracks(tracks);
+                audioTrackCount = tracks.length();
+                if (nativeHomeView != null) nativeHomeView.setTrack(currentTitle, currentArtist, audioTrackCount);
                 runJs("window.onAndroidAudioLibrary && window.onAndroidAudioLibrary(" + tracks + ");");
             } catch (Exception ignored) {}
         }
@@ -303,6 +339,8 @@ public class MainActivity extends Activity {
                     getSharedPreferences("audio_library_cache", MODE_PRIVATE).edit()
                             .putString("tracks", result.toString()).apply();
                     nativeLibraryView.setTracks(result);
+                    audioTrackCount = result.length();
+                    if (nativeHomeView != null) nativeHomeView.setTrack(currentTitle, currentArtist, audioTrackCount);
                     runJs("window.onAndroidAudioLibrary && window.onAndroidAudioLibrary(" + result + ");");
                     runJs("window.onAndroidAudioPermission && window.onAndroidAudioPermission(true);");
                     registerAudioObserver();
@@ -350,6 +388,7 @@ public class MainActivity extends Activity {
         currentTitle = title == null ? "AYDIN Music Player" : title;
         currentArtist = artist == null ? "در حال پخش" : artist;
         if (nativePlayerView != null) nativePlayerView.setTrack(currentTitle, currentArtist, 0);
+        if (nativeHomeView != null) nativeHomeView.setTrack(currentTitle, currentArtist, audioTrackCount);
         releaseNativePlayer();
         try {
             if (audioManager != null) {
@@ -374,6 +413,7 @@ public class MainActivity extends Activity {
                     mp.setVolume(playerVolume, playerVolume);
                     mp.start();
                     if (nativePlayerView != null) { nativePlayerView.setTrack(currentTitle, currentArtist, mp.getDuration()); nativePlayerView.setPlaying(true); }
+                    if (nativeHomeView != null) { nativeHomeView.setTrack(currentTitle, currentArtist, audioTrackCount); nativeHomeView.setPlaying(true); }
                     applySpatialEffect();
                     applyEqualizer();
                     startVisualizer();
@@ -590,6 +630,7 @@ public class MainActivity extends Activity {
                 }
             }
             filePathCallback.onReceiveValue(results); filePathCallback = null;
+            handler.postDelayed(this::showNativeHome, 900);
         }
     }
     private void persistReadPermission(Uri uri, int flags) {
@@ -607,6 +648,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
     @Override public void onBackPressed() {
+        if (nativeHomeView != null && nativeHomeView.getVisibility() == View.VISIBLE) { super.onBackPressed(); return; }
         if (nativeSettingsView != null && nativeSettingsView.getVisibility() == View.VISIBLE) { showNativePlayer(); return; }
         if (nativeLibraryView != null && nativeLibraryView.getVisibility() == View.VISIBLE) { showNativePlayer(); return; }
         if (nativePlayerView != null && nativePlayerView.getVisibility() == View.VISIBLE) { hideNativePlayer(); return; }
