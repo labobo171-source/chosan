@@ -11,6 +11,10 @@ import android.os.ParcelFileDescriptor;
 import android.util.Log;
 import android.media.MediaPlayer;
 import android.media.AudioAttributes;
+import android.media.audiofx.Equalizer;
+import android.media.audiofx.Virtualizer;
+import android.media.audiofx.BassBoost;
+import android.media.audiofx.Visualizer;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Build;
@@ -32,6 +36,12 @@ public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 1001;
     private static final int AUDIO_PERMISSION_REQUEST = 1002;
     private MediaPlayer nativePlayer;
+    private Equalizer nativeEq;
+    private Virtualizer nativeVirtualizer;
+    private BassBoost nativeBassBoost;
+    private Visualizer nativeVisualizer;
+    private boolean fxSpeakers = true, fxSurround = false, fxTreble = true;
+    private int bassDb = 4, midDb = 1, trebleDb = 6, volumePercent = 80;
     private final Handler audioHandler = new Handler(Looper.getMainLooper());
     private final Runnable progressTicker = new Runnable() {
         @Override public void run() {
@@ -128,6 +138,22 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void pauseAudio() { runOnUiThread(() -> { if (nativePlayer != null) try { nativePlayer.pause(); if (webView != null) webView.evaluateJavascript("window.onNativeAudioPaused && window.onNativeAudioPaused()", null); } catch (Exception ignored) {} }); }
         @JavascriptInterface public void seekAudio(int positionMs) { runOnUiThread(() -> { if (nativePlayer != null) try { nativePlayer.seekTo(Math.max(0, positionMs)); } catch (Exception ignored) {} }); }
         @JavascriptInterface public void releaseAudio() { runOnUiThread(() -> releaseNativeAudio()); }
+        @JavascriptInterface public void setEffect(String name, boolean enabled) { runOnUiThread(() -> {
+            if ("speakers".equals(name)) fxSpeakers = enabled;
+            else if ("surround".equals(name)) fxSurround = enabled;
+            else if ("treble".equals(name)) fxTreble = enabled;
+            applyAudioEffects();
+        }); }
+        @JavascriptInterface public void setEq(String band, int value) { runOnUiThread(() -> {
+            if ("bass".equals(band)) bassDb = value;
+            else if ("mid".equals(band)) midDb = value;
+            else if ("treble".equals(band)) trebleDb = value;
+            applyAudioEffects();
+        }); }
+        @JavascriptInterface public void setVolume(int value) { runOnUiThread(() -> {
+            volumePercent = Math.max(0, Math.min(100, value));
+            if (nativePlayer != null) try { float v = volumePercent / 100f; nativePlayer.setVolume(v, v); } catch (Exception ignored) {}
+        }); }
     }
 
     private void startNativeAudio(String uriText) {
@@ -141,6 +167,9 @@ public class MainActivity extends Activity {
             nativePlayer.setOnPreparedListener(mp -> {
                 try {
                     mp.start();
+                    mp.setVolume(volumePercent / 100f, volumePercent / 100f);
+                    applyAudioEffects();
+                    startNativeVisualizer();
                     if (webView != null) webView.evaluateJavascript("window.onNativeAudioPrepared && window.onNativeAudioPrepared(" + mp.getDuration() + ")", null);
                     audioHandler.removeCallbacks(progressTicker);
                     audioHandler.post(progressTicker);
@@ -165,6 +194,9 @@ public class MainActivity extends Activity {
                 nativePlayer.setOnPreparedListener(mp -> {
                     try {
                         mp.start();
+                        mp.setVolume(volumePercent / 100f, volumePercent / 100f);
+                        applyAudioEffects();
+                        startNativeVisualizer();
                         if (webView != null) webView.evaluateJavascript("window.onNativeAudioPrepared && window.onNativeAudioPrepared(" + mp.getDuration() + ")", null);
                         audioHandler.removeCallbacks(progressTicker);
                         audioHandler.post(progressTicker);
@@ -182,6 +214,48 @@ public class MainActivity extends Activity {
             nativePlayer.prepareAsync();
         } catch (Exception e) { notifyAudioError(e); }
     }
+
+    private void applyAudioEffects() {
+        if (nativePlayer == null) return;
+        try {
+            int session = nativePlayer.getAudioSessionId();
+            if (nativeEq == null) nativeEq = new Equalizer(0, session);
+            if (nativeBassBoost == null) nativeBassBoost = new BassBoost(0, session);
+            if (nativeVirtualizer == null) nativeVirtualizer = new Virtualizer(0, session);
+            nativeEq.setEnabled(true);
+            short bands = nativeEq.getNumberOfBands();
+            short[] range = nativeEq.getBandLevelRange();
+            for (short i = 0; i < bands; i++) {
+                int[] freq = nativeEq.getBandFreqRange(i);
+                int hz = (freq[0] + freq[1]) / 2;
+                short db = hz < 250 ? (short) bassDb : hz < 2500 ? (short) midDb : (short) (fxTreble ? trebleDb : 0);
+                int level = Math.max(range[0], Math.min(range[1], db * 100));
+                nativeEq.setBandLevel(i, (short) level);
+            }
+            nativeBassBoost.setEnabled(fxSpeakers);
+            nativeBassBoost.setStrength((short) (fxSpeakers ? 500 : 0));
+            nativeVirtualizer.setStrength((short) Math.min(1000, (fxSpeakers ? 350 : 0) + (fxSurround ? 650 : 0)));
+            nativeVirtualizer.setEnabled(fxSpeakers || fxSurround);
+        } catch (Exception e) { Log.w("AYDIN_AUDIO", "Audio effect setup failed", e); }
+    }
+    private void startNativeVisualizer() {
+        try {
+            if (nativeVisualizer != null) { nativeVisualizer.release(); nativeVisualizer = null; }
+            nativeVisualizer = new Visualizer(nativePlayer.getAudioSessionId());
+            nativeVisualizer.setCaptureSize(Visualizer.getCaptureSizeRange()[1]);
+            nativeVisualizer.setDataCaptureListener(new Visualizer.OnDataCaptureListener() {
+                @Override public void onWaveFormDataCapture(Visualizer v, byte[] waveform, int rate) {}
+                @Override public void onFftDataCapture(Visualizer v, byte[] fft, int rate) {
+                    if (webView == null) return;
+                    JSONArray bins = new JSONArray();
+                    for (int i = 2; i < fft.length && bins.length() < 48; i += 2) bins.put(Math.abs((int) fft[i]));
+                    webView.evaluateJavascript("window.onNativeAudioSpectrum && window.onNativeAudioSpectrum(" + bins.toString() + ")", null);
+                }
+            }, Visualizer.getMaxCaptureRate() / 2, false, true);
+            nativeVisualizer.setEnabled(true);
+        } catch (Exception e) { Log.w("AYDIN_AUDIO", "Visualizer unavailable", e); }
+    }
+
     private void notifyAudioError(Exception error) {
         String message = error == null ? "Playback failed" : error.getClass().getSimpleName() + ": " + error.getMessage();
         Log.e("AYDIN_AUDIO", "Native playback failed", error);
@@ -190,6 +264,10 @@ public class MainActivity extends Activity {
     }
     private void releaseNativeAudio() {
         audioHandler.removeCallbacks(progressTicker);
+        if (nativeVisualizer != null) { try { nativeVisualizer.setEnabled(false); nativeVisualizer.release(); } catch (Exception ignored) {} nativeVisualizer = null; }
+        if (nativeEq != null) { try { nativeEq.release(); } catch (Exception ignored) {} nativeEq = null; }
+        if (nativeVirtualizer != null) { try { nativeVirtualizer.release(); } catch (Exception ignored) {} nativeVirtualizer = null; }
+        if (nativeBassBoost != null) { try { nativeBassBoost.release(); } catch (Exception ignored) {} nativeBassBoost = null; }
         if (nativePlayer != null) {
             try { nativePlayer.reset(); } catch (Exception ignored) {}
             try { nativePlayer.release(); } catch (Exception ignored) {}
