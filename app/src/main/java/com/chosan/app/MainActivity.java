@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
     private final BroadcastReceiver mediaControlReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             String command = intent.getStringExtra("command");
-            if ("play".equals(command)) { if (nativePlayer != null) try { nativePlayer.start(); updatePlaybackNotification(true); handler.post(progressRunnable); } catch (Exception ignored) {} }
+            if ("play".equals(command)) { if (nativePlayer != null) try { nativePlayer.start(); startVisualizer(); updatePlaybackNotification(true); if (nativePlayerView != null) nativePlayerView.setPlaying(true); if (nativeHomeView != null) nativeHomeView.setPlaying(true); handler.post(progressRunnable); } catch (Exception ignored) {} }
             else if ("pause".equals(command)) { if (nativePlayer != null && nativePlayer.isPlaying()) nativePlayer.pause();
             if (visualizer != null) try { visualizer.setEnabled(false); } catch (Exception ignored) {} updatePlaybackNotification(false); handler.removeCallbacks(progressRunnable); if (nativePlayerView != null) nativePlayerView.setPlaying(false); if (nativeHomeView != null) nativeHomeView.setPlaying(false); }
             else if ("next".equals(command)) runJs("document.getElementById('nextBtn').click();");
