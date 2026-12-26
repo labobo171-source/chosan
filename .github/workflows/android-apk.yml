@@ -39,6 +39,10 @@ jobs:
                       shown.add(j)
           PY
 
+      - name: Inspect playlist renderer
+        run: |
+          sed -n '1248,1288p' app/src/main/assets/index.html
+          sed -n '727,738p' app/src/main/assets/index.html
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
