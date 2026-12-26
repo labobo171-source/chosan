@@ -336,7 +336,7 @@ new_renderer = """        function renderLists() {
             }
         }
 """
-s = s.slice(0, start) + new_renderer + s.slice(end);
+s = s[:start] + new_renderer + s[end:]
 s = s.replace("            showToast(track.fav ? 'به علاقه‌مندی‌ها اضافه شد' : 'از علاقه‌مندی‌ها حذف شد');",
               "            showToast(track.fav ? 'به علاقه‌مندی‌ها اضافه شد' : 'از علاقه‌مندی‌ها حذف شد');\n            renderLists();", 1);
 p.write_text(s, encoding="utf-8")
