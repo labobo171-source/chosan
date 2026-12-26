@@ -535,6 +535,13 @@ public class MainActivity extends Activity {
         intent.putExtra(PlaybackNotificationService.EXTRA_TITLE, currentTitle);
         intent.putExtra(PlaybackNotificationService.EXTRA_ARTIST, currentArtist);
         intent.putExtra(PlaybackNotificationService.EXTRA_PLAYING, playing);
+        try {
+            intent.putExtra(PlaybackNotificationService.EXTRA_POSITION, nativePlayer.getCurrentPosition());
+            intent.putExtra(PlaybackNotificationService.EXTRA_DURATION, nativePlayer.getDuration());
+        } catch (IllegalStateException ignored) {
+            intent.putExtra(PlaybackNotificationService.EXTRA_POSITION, 0);
+            intent.putExtra(PlaybackNotificationService.EXTRA_DURATION, 0);
+        }
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent); else startService(intent);
         } catch (RuntimeException error) {
             android.util.Log.e("AYDIN", "Could not start media notification", error);
