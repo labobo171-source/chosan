@@ -18,11 +18,13 @@ public class PlaybackNotificationService extends Service {
     public static final String ACTION_UPDATE = "com.chosan.app.UPDATE_PLAYBACK";
     public static final String ACTION_CONTROL = "com.chosan.app.MEDIA_CONTROL";
     public static final String EXTRA_TITLE = "title", EXTRA_ARTIST = "artist", EXTRA_PLAYING = "playing";
+    public static final String EXTRA_POSITION = "position", EXTRA_DURATION = "duration";
     private static final String CHANNEL = "aydin_playback";
     private static final int NOTIFICATION_ID = 7101;
     private MediaSessionCompat session;
     private String title = "AYDIN Music Player", artist = "در حال پخش";
     private boolean playing;
+    private long positionMs, durationMs;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -52,14 +54,16 @@ public class PlaybackNotificationService extends Service {
             title = intent.getStringExtra(EXTRA_TITLE) == null ? title : intent.getStringExtra(EXTRA_TITLE);
             artist = intent.getStringExtra(EXTRA_ARTIST) == null ? artist : intent.getStringExtra(EXTRA_ARTIST);
             playing = intent.getBooleanExtra(EXTRA_PLAYING, playing);
+            positionMs = Math.max(0, intent.getLongExtra(EXTRA_POSITION, positionMs));
+            durationMs = Math.max(0, intent.getLongExtra(EXTRA_DURATION, durationMs));
         }
         long actions = PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE |
                 PlaybackStateCompat.ACTION_PLAY_PAUSE | PlaybackStateCompat.ACTION_SKIP_TO_NEXT |
                 PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS;
         session.setMetadata(new MediaMetadataCompat.Builder().putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist).putLong(MediaMetadataCompat.METADATA_KEY_DURATION, 0).build());
+                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist).putLong(MediaMetadataCompat.METADATA_KEY_DURATION, durationMs).build());
         session.setPlaybackState(new PlaybackStateCompat.Builder()
-                .setActions(actions).setState(playing ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED, 0, 1f).build());
+                .setActions(actions).setState(playing ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED, positionMs, playing ? 1f : 0f).build());
         Notification n = new NotificationCompat.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(title).setContentText(artist)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setOnlyAlertOnce(true).setOngoing(playing)
