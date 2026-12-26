@@ -88,6 +88,10 @@ callbacks = """
         window.onNativeAudioProgress = function(positionMs, durationMs) {
             if (!isDraggingRing) updateProgressUI(positionMs / 1000, durationMs / 1000);
         };
+        window.onNativeAudioPaused = function() {
+            isPlaying = false;
+            updatePlayIcon();
+        };
         window.onNativeAudioCompleted = function() {
             isPlaying = false;
             updatePlayIcon();
