@@ -17,7 +17,7 @@ jobs:
 
       - name: Extract Android project
         run: |
-          unzip -o AYDIN-WebView-Android-v2.zip -d /tmp/aydin-project
+          unzip -o AYDIN-WebView-Android-v3.zip -d /tmp/aydin-project
           cp -R /tmp/aydin-project/AYDIN-WebView-Android-v2/. .
 
       - name: Set up JDK 17
