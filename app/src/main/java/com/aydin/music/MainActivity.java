@@ -21,7 +21,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.media3.common.MediaItem;
@@ -36,7 +35,7 @@ import java.util.List;
 import java.util.concurrent.ExecutionException;
 
 @UnstableApi
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends android.app.Activity {
     private static final int REQ_AUDIO = 41;
     private final List<Track> tracks = new ArrayList<>();
     private final List<Integer> favorites = new ArrayList<>();
