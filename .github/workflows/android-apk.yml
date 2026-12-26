@@ -44,3 +44,5 @@ jobs:
           retention-days: 14
 
 # Rebuild after native audio compatibility fix.
+
+# Rebuild with the HTML-to-native playback bridge.
