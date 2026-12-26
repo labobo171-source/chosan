@@ -116,13 +116,17 @@ public class MainActivity extends AppCompatActivity {
     }
     private void requestAudioPermission() {
         String p=Build.VERSION.SDK_INT>=33?Manifest.permission.READ_MEDIA_AUDIO:Manifest.permission.READ_EXTERNAL_STORAGE;
-        if(ContextCompat.checkSelfPermission(this,p)==PackageManager.PERMISSION_GRANTED) connectAndScan();
-        else ActivityCompat.requestPermissions(this,new String[]{p},REQ_AUDIO);
+        boolean audio=ContextCompat.checkSelfPermission(this,p)==PackageManager.PERMISSION_GRANTED;
+        boolean record=ContextCompat.checkSelfPermission(this,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;
+        if(audio) connectAndScan();
+        if(record && spectrum!=null) spectrum.start();
+        if(!audio || !record) ActivityCompat.requestPermissions(this,new String[]{p,Manifest.permission.RECORD_AUDIO},REQ_AUDIO);
     }
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] g) {
         super.onRequestPermissionsResult(r,p,g);
         if(r==REQ_AUDIO && g.length>0 && g[0]==PackageManager.PERMISSION_GRANTED) connectAndScan();
-        else status.setText("برای نمایش موسیقی، اجازه دسترسی به فایل‌های صوتی لازم است.");
+        else if(r==REQ_AUDIO) status.setText("برای اسکن آهنگ‌ها اجازه دسترسی به فایل‌های صوتی لازم است.");
+        if(r==REQ_AUDIO && ContextCompat.checkSelfPermission(this,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED && spectrum!=null) spectrum.start();
     }
     private void connectAndScan() {
         SessionToken token=new SessionToken(this,new android.content.ComponentName(this,PlaybackService.class));
