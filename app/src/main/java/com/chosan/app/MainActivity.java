@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private NativePlayerView nativePlayerView;
     private NativeLibraryView nativeLibraryView;
+    private NativeSettingsView nativeSettingsView;
     private Uri pendingDeleteUri;
     private FrameLayout rootLayout;
     private ValueCallback<Uri[]> filePathCallback;
@@ -124,9 +125,18 @@ public class MainActivity extends Activity {
             @Override public void onFavoriteChanged(String uri, boolean favorite) { runJs("window.onNativeFavoriteChanged && window.onNativeFavoriteChanged(" + JSONObject.quote(uri) + "," + favorite + ");"); }
         });
         nativeLibraryView.setVisibility(View.GONE);
+        nativeSettingsView = new NativeSettingsView(this);
+        nativeSettingsView.setCallbacks(new NativeSettingsView.Callbacks() {
+            @Override public void onBack() { showNativePlayer(); }
+            @Override public void onEqualizer(int bass, int mid, int treble) { new MediaBridge().setEqualizer(bass, mid, treble); }
+            @Override public void onVolume(int volume) { new MediaBridge().setVolume(volume / 100f); }
+            @Override public void onSpatial(String mode) { new MediaBridge().setSpatialEffect(mode, 1000); }
+        });
+        nativeSettingsView.setVisibility(View.GONE);
         rootLayout.addView(webView, new FrameLayout.LayoutParams(-1, -1));
         rootLayout.addView(nativePlayerView, new FrameLayout.LayoutParams(-1, -1));
         rootLayout.addView(nativeLibraryView, new FrameLayout.LayoutParams(-1, -1));
+        rootLayout.addView(nativeSettingsView, new FrameLayout.LayoutParams(-1, -1));
         setContentView(rootLayout);
         IntentFilter mediaFilter = new IntentFilter(PlaybackNotificationService.ACTION_CONTROL);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaControlReceiver, mediaFilter, Context.RECEIVER_NOT_EXPORTED);
@@ -155,6 +165,7 @@ public class MainActivity extends Activity {
         nativePlayerView.setPlaying(nativePlayer != null && nativePlayer.isPlaying());
         webView.setVisibility(View.GONE);
         nativeLibraryView.setVisibility(View.GONE);
+        nativeSettingsView.setVisibility(View.GONE);
         nativePlayerView.setVisibility(View.VISIBLE);
         nativePlayerView.bringToFront();
     }
@@ -170,10 +181,19 @@ public class MainActivity extends Activity {
         nativeLibraryView.bringToFront();
         nativeLibraryView.showFavorites(favoritesOnly);
     }
+    private void showNativeSettings() {
+        if (nativeSettingsView == null || rootLayout == null) return;
+        webView.setVisibility(View.GONE);
+        nativePlayerView.setVisibility(View.GONE);
+        nativeLibraryView.setVisibility(View.GONE);
+        nativeSettingsView.setVisibility(View.VISIBLE);
+        nativeSettingsView.bringToFront();
+    }
     private void hideNativePlayer() {
         if (nativePlayerView == null || webView == null) return;
         nativePlayerView.setVisibility(View.GONE);
         if (nativeLibraryView != null) nativeLibraryView.setVisibility(View.GONE);
+        if (nativeSettingsView != null) nativeSettingsView.setVisibility(View.GONE);
         webView.setVisibility(View.VISIBLE);
     }
     private void handleNativePlayerAction(String action) {
@@ -195,9 +215,8 @@ public class MainActivity extends Activity {
         else if ("favorite".equals(action)) runJs("var f=document.getElementById('favBtn');if(f)f.click();");
         else if ("speakers".equals(action)) runJs("document.getElementById('fxSpeakers').click();");
         else if ("surround".equals(action)) runJs("document.getElementById('fxSurround').click();");
-        else if ("equalizer".equals(action)) { hideNativePlayer(); runJs("document.querySelector('[data-tab=eq]').click();"); }
+        else if ("equalizer".equals(action) || "settings".equals(action)) showNativeSettings();
         else if ("library".equals(action) || "favorites".equals(action)) showNativeLibrary("favorites".equals(action));
-        else if ("settings".equals(action)) { hideNativePlayer(); runJs("document.querySelector('[data-tab=settings]').click();"); }
         else if ("home".equals(action)) hideNativePlayer();
     }
     private void requestDeleteAudio(String uriText) {
@@ -582,6 +601,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
     @Override public void onBackPressed() {
+        if (nativeSettingsView != null && nativeSettingsView.getVisibility() == View.VISIBLE) { showNativePlayer(); return; }
         if (nativeLibraryView != null && nativeLibraryView.getVisibility() == View.VISIBLE) { showNativePlayer(); return; }
         if (nativePlayerView != null && nativePlayerView.getVisibility() == View.VISIBLE) { hideNativePlayer(); return; }
         if (webView != null && webView.canGoBack()) webView.goBack(); else super.onBackPressed();
