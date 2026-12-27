@@ -113,16 +113,16 @@ public class MainActivity extends Activity {
         JSONArray list = new JSONArray();
         if (!hasAudioPermission()) return list;
         Uri collection = Build.VERSION.SDK_INT >= 29 ? MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL) : MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
-        String[] projection = {MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION};
+        String[] projection = {MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.DATE_ADDED};
         String selection = MediaStore.Audio.Media.IS_MUSIC + "!=0";
-        try (Cursor c = getContentResolver().query(collection, projection, selection, null, MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC")) {
+        try (Cursor c = getContentResolver().query(collection, projection, selection, null, MediaStore.Audio.Media.DATE_ADDED + " DESC, " + MediaStore.Audio.Media._ID + " DESC")) {
             if (c != null) while (c.moveToNext()) {
                 long id = c.getLong(0);
                 Uri uri = ContentUris.withAppendedId(collection, id);
                 JSONObject item = new JSONObject();
                 item.put("id", id); item.put("title", c.getString(1) == null ? "Unknown" : c.getString(1));
                 item.put("artist", c.getString(2) == null ? "Unknown artist" : c.getString(2));
-                item.put("duration", c.getLong(3) / 1000.0); item.put("url", uri.toString());
+                item.put("duration", c.getLong(3) / 1000.0); item.put("dateAdded", c.getLong(4)); item.put("url", uri.toString());
                 list.put(item);
             }
         } catch (Exception ignored) {}
