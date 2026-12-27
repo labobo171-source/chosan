@@ -305,27 +305,46 @@ public class MainActivity extends Activity {
         } catch (Exception e) { Log.w("AYDIN_AUDIO", "Audio effect setup failed", e); }
     }
     private void startNativeVisualizer() {
-        if (nativePlayer == null || !hasVisualizerPermission()) return;
+        if (nativePlayer == null) return;
+        if (!hasVisualizerPermission()) {
+            if (webView != null) webView.evaluateJavascript("window.onNativeVisualizerStatus && window.onNativeVisualizerStatus(false,'مجوز تحلیل صدا داده نشده است')", null);
+            return;
+        }
         try {
-            if (nativeVisualizer != null) { nativeVisualizer.release(); nativeVisualizer = null; }
-            nativeVisualizer = new Visualizer(nativePlayer.getAudioSessionId());
-            nativeVisualizer.setCaptureSize(Visualizer.getCaptureSizeRange()[1]);
+            if (nativeVisualizer != null) {
+                try { nativeVisualizer.setEnabled(false); nativeVisualizer.release(); } catch (Exception ignored) {}
+                nativeVisualizer = null;
+            }
+            final int sessionId = nativePlayer.getAudioSessionId();
+            nativeVisualizer = new Visualizer(sessionId);
+            int[] captureRange = Visualizer.getCaptureSizeRange();
+            nativeVisualizer.setCaptureSize(captureRange[1]);
+            nativeVisualizer.setScalingMode(Visualizer.SCALING_MODE_NORMALIZED);
             nativeVisualizer.setDataCaptureListener(new Visualizer.OnDataCaptureListener() {
                 @Override public void onWaveFormDataCapture(Visualizer v, byte[] waveform, int rate) {}
                 @Override public void onFftDataCapture(Visualizer v, byte[] fft, int rate) {
-                    if (webView == null) return;
+                    if (webView == null || fft == null || fft.length < 8) return;
                     JSONArray bins = new JSONArray();
-                    for (int i = 2; i + 1 < fft.length && bins.length() < 48; i += 2) {
+                    int usable = Math.min(48, (fft.length - 2) / 2);
+                    for (int n = 0; n < usable; n++) {
+                        int i = 2 + n * 2;
                         double real = fft[i];
                         double imaginary = fft[i + 1];
-                        int magnitude = (int) Math.min(128, Math.sqrt(real * real + imaginary * imaginary));
+                        int magnitude = (int) Math.min(128, Math.round(Math.hypot(real, imaginary)));
                         bins.put(magnitude);
                     }
-                    webView.evaluateJavascript("window.onNativeAudioSpectrum && window.onNativeAudioSpectrum(" + bins.toString() + ")", null);
+                    webView.post(() -> webView.evaluateJavascript(
+                        "window.onNativeAudioSpectrum && window.onNativeAudioSpectrum(" + bins.toString() + ")", null));
                 }
-            }, Visualizer.getMaxCaptureRate() / 2, false, true);
-            nativeVisualizer.setEnabled(true);
-        } catch (Exception e) { Log.w("AYDIN_AUDIO", "Visualizer unavailable", e); }
+            }, Math.max(1, Visualizer.getMaxCaptureRate() / 2), false, true);
+            int enabled = nativeVisualizer.setEnabled(true);
+            if (enabled != Visualizer.SUCCESS) throw new IllegalStateException("Visualizer enable status=" + enabled);
+            if (webView != null) webView.evaluateJavascript("window.onNativeVisualizerStatus && window.onNativeVisualizerStatus(true,'طیف صوتی فعال شد')", null);
+        } catch (Exception e) {
+            Log.w("AYDIN_AUDIO", "Visualizer unavailable", e);
+            if (nativeVisualizer != null) { try { nativeVisualizer.release(); } catch (Exception ignored) {} nativeVisualizer = null; }
+            if (webView != null) webView.evaluateJavascript("window.onNativeVisualizerStatus && window.onNativeVisualizerStatus(false," + JSONObject.quote(e.getMessage() == null ? "Visualizer unavailable" : e.getMessage()) + ")", null);
+        }
     }
 
     private void notifyAudioError(Exception error) {
