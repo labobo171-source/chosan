@@ -245,7 +245,7 @@ new_renderer = """        function renderLists() {
                 button.type = 'button';
                 button.title = label;
                 button.setAttribute('aria-label', label);
-                button.className = 'w-9 h-9 shrink-0 rounded-xl flex items-center justify-center border border-white/10 bg-white/5 ' + color;
+                button.className = 'w-8 h-8 shrink-0 rounded-lg flex items-center justify-center border-0 bg-transparent ' + color;
                 button.innerHTML = icon;
                 button.addEventListener('click', event => {
                     event.preventDefault();
@@ -258,7 +258,7 @@ new_renderer = """        function renderLists() {
             function makeCard(track, idx) {
                 const isActive = idx === currentTrackIdx;
                 const card = document.createElement('div');
-                card.className = 'flex items-center gap-2 p-3 rounded-2xl border transition ' +
+                card.className = 'flex items-center gap-1.5 p-2 rounded-xl border transition ' +
                     (isActive ? 'bg-cyan-500/15 border-cyan-400/60' : 'bg-white/5 border-white/10 hover:bg-white/10');
                 const info = document.createElement('div');
                 info.className = 'text-right flex-1 min-w-0 cursor-pointer';
