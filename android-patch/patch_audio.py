@@ -281,13 +281,16 @@ new_renderer = """        function renderLists() {
                 const heart = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg>';
                 const share = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4M8.7 13.3l6.6 4.4"/></svg>';
                 const trash = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg>';
-                actions.appendChild(makeAction('علاقه‌مندی', heart, track.fav ? 'text-rose-400' : 'text-blue-200', () => {
+                const favoriteButton = makeAction('علاقه‌مندی', heart, '', () => {
                     track.fav = !track.fav;
+                    favoriteButton.style.color = track.fav ? '#fb7185' : '#bfdbfe';
                     try {
                         localStorage.setItem('aydinFavorites', JSON.stringify(playlist.filter(t => t.fav).map(t => String(t.id))));
                     } catch (e) {}
                     renderLists();
-                }));
+                });
+                favoriteButton.style.color = track.fav ? '#fb7185' : '#bfdbfe';
+                actions.appendChild(favoriteButton);
                 actions.appendChild(makeAction('اشتراک‌گذاری', share, 'text-cyan-300', async () => {
                     const label = (track.title || '') + ' - ' + (track.artist || '');
                     try {
