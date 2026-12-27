@@ -3,10 +3,7 @@ from pathlib import Path
 p = Path("app/src/main/assets/index.html")
 s = p.read_text(encoding="utf-8")
 
-old = """            if (window.AydinAndroid && AydinAndroid.setTrackMetadata) {
-                AydinAndroid.setTrackMetadata(String(track.title || 'AYDIN Music Player'), String(track.artist || ''));
-            }
-            if (track.url) {
+old = """            if (track.url) {
                 isUsingRealAudio = true;
                 realAudio.src = track.url;
                 realAudio.currentTime = 0;
@@ -16,7 +13,10 @@ old = """            if (window.AydinAndroid && AydinAndroid.setTrackMetadata) {
                     isPlaying = true;
                 }
             } else {"""
-new = """            if (track.url) {
+new = """            if (window.AydinAndroid && AydinAndroid.setTrackMetadata) {
+                AydinAndroid.setTrackMetadata(String(track.title || 'AYDIN Music Player'), String(track.artist || ''));
+            }
+            if (track.url) {
                 isUsingRealAudio = true;
                 if (window.AydinAndroid) {
                     realAudio.pause();
