@@ -58,7 +58,12 @@ new = """        playPauseBtn.addEventListener('click', async () => {
                 return;
             }
             if (window.AydinAndroid) {
-                AydinAndroid.togglePlayback();
+                if (!nativeTrackLoaded) {
+                    const firstTrack = Math.max(0, Math.min(currentTrackIdx || 0, playlist.length - 1));
+                    loadTrack(firstTrack, true);
+                } else {
+                    AydinAndroid.togglePlayback();
+                }
                 return;
             }
             if (!realAudio.src) return;
@@ -79,10 +84,12 @@ s = s.replace(old, new, 1)
 needle = """        window.onAndroidLibraryDenied = function() { showToast('برای نمایش آهنگ‌ها، اجازه دسترسی به صدا را فعال کنید'); };"""
 callbacks = """
         let nativeSpectrum = null;
+        let nativeTrackLoaded = false;
         window.onNativeAudioSpectrum = function(values) {
             if (Array.isArray(values) && values.length) nativeSpectrum = values;
         };
         window.onNativeAudioPrepared = function(durationMs) {
+            nativeTrackLoaded = true;
             isPlaying = true;
             if (playlist[currentTrackIdx]) playlist[currentTrackIdx].duration = durationMs / 1000;
             updatePlayIcon();
@@ -105,6 +112,7 @@ callbacks = """
             document.getElementById('nextBtn').click();
         };
         window.onNativeAudioError = function(message) {
+            nativeTrackLoaded = false;
             isPlaying = false;
             updatePlayIcon();
             showToast('خطای پخش اندروید: ' + message);
