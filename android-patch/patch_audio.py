@@ -58,8 +58,7 @@ new = """        playPauseBtn.addEventListener('click', async () => {
                 return;
             }
             if (window.AydinAndroid) {
-                if (isPlaying) AydinAndroid.pauseAudio();
-                else AydinAndroid.resumeAudio();
+                AydinAndroid.togglePlayback();
                 return;
             }
             if (!realAudio.src) return;
@@ -222,7 +221,7 @@ print("Patched native effects and spectrum controls")
 
 
 # Library search and per-track actions.
-search_markup = """            <div class="relative mb-3">
+search_markup = """            <div class="relative mb-5">
                 <input id="librarySearchInput" type="search" placeholder="جستجو بین آهنگ‌ها..."
                     aria-label="جستجو در کتابخانه"
                     class="w-full min-h-14 rounded-2xl bg-white/7 border border-cyan-300/25 px-5 py-4 text-base text-white placeholder-blue-200/60 outline-none focus:border-cyan-400/80 focus:ring-2 focus:ring-cyan-400/15"
