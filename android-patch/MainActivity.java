@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
     private BassBoost nativeBassBoost;
     private Visualizer nativeVisualizer;
     private boolean fxSpeakers = true, fxSurround = false, fxTreble = true;
-    private int bassDb = 4, midDb = 1, trebleDb = 6, volumePercent = 80;
+    private int bassDb = 3, midDb = 1, trebleDb = 4, volumePercent = 80;
     private final Handler audioHandler = new Handler(Looper.getMainLooper());
     private final Runnable progressTicker = new Runnable() {
         @Override public void run() {
@@ -256,7 +256,7 @@ public class MainActivity extends Activity {
         }); }
         @JavascriptInterface public void setVolume(int value) { runOnUiThread(() -> {
             volumePercent = Math.max(0, Math.min(100, value));
-            if (nativePlayer != null) try { float v = volumePercent / 100f; nativePlayer.setVolume(v, v); } catch (Exception ignored) {}
+            applyAudioEffects();
         }); }
     }
 
@@ -273,7 +273,6 @@ public class MainActivity extends Activity {
                     mp.start();
                     updateMediaMetadata();
                     updateMediaPlaybackState(true);
-                    mp.setVolume(volumePercent / 100f, volumePercent / 100f);
                     applyAudioEffects();
                     startNativeVisualizer();
                     if (webView != null) webView.evaluateJavascript("window.onNativeAudioPrepared && window.onNativeAudioPrepared(" + mp.getDuration() + ")", null);
@@ -302,7 +301,6 @@ public class MainActivity extends Activity {
                         mp.start();
                         updateMediaMetadata();
                         updateMediaPlaybackState(true);
-                        mp.setVolume(volumePercent / 100f, volumePercent / 100f);
                         applyAudioEffects();
                         startNativeVisualizer();
                         if (webView != null) webView.evaluateJavascript("window.onNativeAudioPrepared && window.onNativeAudioPrepared(" + mp.getDuration() + ")", null);
@@ -430,20 +428,34 @@ public class MainActivity extends Activity {
             if (nativeEq == null) nativeEq = new Equalizer(0, session);
             if (nativeBassBoost == null) nativeBassBoost = new BassBoost(0, session);
             if (nativeVirtualizer == null) nativeVirtualizer = new Virtualizer(0, session);
+
+            // Keep a little EQ headroom so combined effects do not clip loud masters.
             nativeEq.setEnabled(true);
             short bands = nativeEq.getNumberOfBands();
             short[] range = nativeEq.getBandLevelRange();
             for (short i = 0; i < bands; i++) {
                 int[] freq = nativeEq.getBandFreqRange(i);
                 int hz = (freq[0] + freq[1]) / 2;
-                short db = hz < 250 ? (short) bassDb : hz < 2500 ? (short) midDb : (short) (fxTreble ? trebleDb : 0);
-                int level = Math.max(range[0], Math.min(range[1], db * 100));
+                int requestedDb = hz < 250 ? Math.min(3, bassDb)
+                    : hz < 2500 ? midDb : (fxTreble ? Math.min(4, trebleDb) : 0);
+                int level = Math.max(range[0], Math.min(range[1], requestedDb * 100));
                 nativeEq.setBandLevel(i, (short) level);
             }
+
+            // Strong but deliberately below the hardware maximum to reduce harshness.
+            nativeBassBoost.setStrength((short) (fxSpeakers ? 650 : 0));
             nativeBassBoost.setEnabled(fxSpeakers);
-            nativeBassBoost.setStrength((short) (fxSpeakers ? 500 : 0));
-            nativeVirtualizer.setStrength((short) Math.min(1000, (fxSpeakers ? 350 : 0) + (fxSurround ? 650 : 0)));
+            int virtualizerStrength = fxSurround ? 850 : (fxSpeakers ? 650 : 0);
+            if (fxSurround && fxSpeakers) virtualizerStrength = 950;
+            nativeVirtualizer.setStrength((short) virtualizerStrength);
             nativeVirtualizer.setEnabled(fxSpeakers || fxSurround);
+
+            // Automatic headroom compensation protects against clipping when effects stack.
+            float headroom = (fxSpeakers && fxSurround) ? 0.68f
+                : (fxSpeakers || fxSurround) ? 0.74f
+                : fxTreble ? 0.82f : 1.0f;
+            float output = (volumePercent / 100f) * headroom;
+            nativePlayer.setVolume(output, output);
         } catch (Exception e) { Log.w("AYDIN_AUDIO", "Audio effect setup failed", e); }
     }
     private void startNativeVisualizer() {
