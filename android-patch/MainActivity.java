@@ -151,6 +151,21 @@ public class MainActivity extends Activity {
                 if (nativeVisualizer == null && hasVisualizerPermission()) startNativeVisualizer();
             } catch (Exception e) { notifyAudioError(e); }
         }); }
+        @JavascriptInterface public void togglePlayback() { runOnUiThread(() -> {
+            if (nativePlayer == null) return;
+            try {
+                if (nativePlayer.isPlaying()) {
+                    nativePlayer.pause();
+                    if (webView != null) webView.evaluateJavascript("window.onNativeAudioPaused && window.onNativeAudioPaused()", null);
+                } else {
+                    nativePlayer.start();
+                    audioHandler.removeCallbacks(progressTicker);
+                    audioHandler.post(progressTicker);
+                    if (webView != null) webView.evaluateJavascript("window.onNativeAudioResumed && window.onNativeAudioResumed()", null);
+                    if (nativeVisualizer == null && hasVisualizerPermission()) startNativeVisualizer();
+                }
+            } catch (Exception e) { notifyAudioError(e); }
+        }); }
         @JavascriptInterface public void seekAudio(int positionMs) { runOnUiThread(() -> { if (nativePlayer != null) try { nativePlayer.seekTo(Math.max(0, positionMs)); } catch (Exception ignored) {} }); }
         @JavascriptInterface public void releaseAudio() { runOnUiThread(() -> releaseNativeAudio()); }
         @JavascriptInterface public void shareAudio(String uriText, String title) {
@@ -300,7 +315,12 @@ public class MainActivity extends Activity {
                 @Override public void onFftDataCapture(Visualizer v, byte[] fft, int rate) {
                     if (webView == null) return;
                     JSONArray bins = new JSONArray();
-                    for (int i = 2; i < fft.length && bins.length() < 48; i += 2) bins.put(Math.abs((int) fft[i]));
+                    for (int i = 2; i + 1 < fft.length && bins.length() < 48; i += 2) {
+                        double real = fft[i];
+                        double imaginary = fft[i + 1];
+                        int magnitude = (int) Math.min(128, Math.sqrt(real * real + imaginary * imaginary));
+                        bins.put(magnitude);
+                    }
                     webView.evaluateJavascript("window.onNativeAudioSpectrum && window.onNativeAudioSpectrum(" + bins.toString() + ")", null);
                 }
             }, Visualizer.getMaxCaptureRate() / 2, false, true);
