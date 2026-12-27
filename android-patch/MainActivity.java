@@ -450,10 +450,11 @@ public class MainActivity extends Activity {
             nativeVirtualizer.setStrength((short) virtualizerStrength);
             nativeVirtualizer.setEnabled(fxSpeakers || fxSurround);
 
-            // Automatic headroom compensation protects against clipping when effects stack.
-            float headroom = (fxSpeakers && fxSurround) ? 0.68f
-                : (fxSpeakers || fxSurround) ? 0.74f
-                : fxTreble ? 0.82f : 1.0f;
+            // Keep perceived loudness close to the user's volume setting while
+            // retaining modest headroom for bass and spatial processing.
+            float headroom = (fxSpeakers && fxSurround) ? 0.92f
+                : (fxSpeakers || fxSurround) ? 0.96f
+                : fxTreble ? 0.98f : 1.0f;
             float output = (volumePercent / 100f) * headroom;
             nativePlayer.setVolume(output, output);
         } catch (Exception e) { Log.w("AYDIN_AUDIO", "Audio effect setup failed", e); }
