@@ -2,6 +2,17 @@ package com.aydin.webview;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.media.MediaMetadata;
+import android.graphics.BitmapFactory;
 import android.app.PendingIntent;
 import android.app.RecoverableSecurityException;
 import android.content.ContentUris;
@@ -39,6 +50,25 @@ public class MainActivity extends Activity {
     private static final int AUDIO_PERMISSION_REQUEST = 1002;
     private static final int DELETE_AUDIO_REQUEST = 1003;
     private MediaPlayer nativePlayer;
+    private MediaSession mediaSession;
+    private NotificationManager notificationManager;
+    private static final String CHANNEL_ID = "aydin_playback";
+    private static final String ACTION_PLAY = "com.aydin.webview.PLAY";
+    private static final String ACTION_PAUSE = "com.aydin.webview.PAUSE";
+    private static final String ACTION_PREVIOUS = "com.aydin.webview.PREVIOUS";
+    private static final String ACTION_NEXT = "com.aydin.webview.NEXT";
+    private String currentTitle = "AYDIN Music Player";
+    private String currentArtist = "";
+    private boolean mediaReceiverRegistered = false;
+    private final BroadcastReceiver mediaActionReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            String action = intent.getAction();
+            if (ACTION_PLAY.equals(action)) resumeFromMediaControls();
+            else if (ACTION_PAUSE.equals(action)) pauseFromMediaControls();
+            else if (ACTION_NEXT.equals(action)) sendMediaCommand("nextBtn");
+            else if (ACTION_PREVIOUS.equals(action)) sendMediaCommand("prevBtn");
+        }
+    };
     private Equalizer nativeEq;
     private Virtualizer nativeVirtualizer;
     private BassBoost nativeBassBoost;
@@ -65,6 +95,8 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().setStatusBarColor(0xff050817);
         getWindow().setNavigationBarColor(0xff050817);
+        setupMediaSession();
+        setupPlaybackNotification();
         webView = new WebView(this);
         webView.setBackgroundColor(0xff050817);
         WebSettings settings = webView.getSettings();
@@ -141,10 +173,14 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean hasPermission() { return hasAudioPermission(); }
         @JavascriptInterface public void requestPermission() { runOnUiThread(() -> requestAudioPermissionIfNeeded()); }
         @JavascriptInterface public void playAudio(String uriText) { runOnUiThread(() -> startNativeAudio(uriText)); }
-        @JavascriptInterface public void pauseAudio() { runOnUiThread(() -> { if (nativePlayer != null) try { nativePlayer.pause(); if (webView != null) webView.evaluateJavascript("window.onNativeAudioPaused && window.onNativeAudioPaused()", null); } catch (Exception ignored) {} }); }
+        @JavascriptInterface public void setTrackMetadata(String title, String artist) {
+            runOnUiThread(() -> { currentTitle = title == null ? "AYDIN Music Player" : title; currentArtist = artist == null ? "" : artist; updateMediaMetadata(); });
+        }
+        @JavascriptInterface public void pauseAudio() { runOnUiThread(() -> { if (nativePlayer != null) try { nativePlayer.pause(); updateMediaPlaybackState(false); if (webView != null) webView.evaluateJavascript("window.onNativeAudioPaused && window.onNativeAudioPaused()", null); } catch (Exception ignored) {} }); }
         @JavascriptInterface public void resumeAudio() { runOnUiThread(() -> {
             if (nativePlayer != null) try {
                 if (!nativePlayer.isPlaying()) nativePlayer.start();
+                updateMediaPlaybackState(true);
                 audioHandler.removeCallbacks(progressTicker);
                 audioHandler.post(progressTicker);
                 if (webView != null) webView.evaluateJavascript("window.onNativeAudioResumed && window.onNativeAudioResumed()", null);
@@ -156,9 +192,11 @@ public class MainActivity extends Activity {
             try {
                 if (nativePlayer.isPlaying()) {
                     nativePlayer.pause();
+                    updateMediaPlaybackState(false);
                     if (webView != null) webView.evaluateJavascript("window.onNativeAudioPaused && window.onNativeAudioPaused()", null);
                 } else {
                     nativePlayer.start();
+                    updateMediaPlaybackState(true);
                     audioHandler.removeCallbacks(progressTicker);
                     audioHandler.post(progressTicker);
                     if (webView != null) webView.evaluateJavascript("window.onNativeAudioResumed && window.onNativeAudioResumed()", null);
@@ -233,6 +271,8 @@ public class MainActivity extends Activity {
             nativePlayer.setOnPreparedListener(mp -> {
                 try {
                     mp.start();
+                    updateMediaMetadata();
+                    updateMediaPlaybackState(true);
                     mp.setVolume(volumePercent / 100f, volumePercent / 100f);
                     applyAudioEffects();
                     startNativeVisualizer();
@@ -260,6 +300,8 @@ public class MainActivity extends Activity {
                 nativePlayer.setOnPreparedListener(mp -> {
                     try {
                         mp.start();
+                        updateMediaMetadata();
+                        updateMediaPlaybackState(true);
                         mp.setVolume(volumePercent / 100f, volumePercent / 100f);
                         applyAudioEffects();
                         startNativeVisualizer();
@@ -279,6 +321,106 @@ public class MainActivity extends Activity {
             }
             nativePlayer.prepareAsync();
         } catch (Exception e) { notifyAudioError(e); }
+    }
+
+    private void setupMediaSession() {
+        mediaSession = new MediaSession(this, "AYDIN");
+        mediaSession.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
+        mediaSession.setCallback(new MediaSession.Callback() {
+            @Override public void onPlay() { resumeFromMediaControls(); }
+            @Override public void onPause() { pauseFromMediaControls(); }
+            @Override public void onSkipToNext() { sendMediaCommand("nextBtn"); }
+            @Override public void onSkipToPrevious() { sendMediaCommand("prevBtn"); }
+            @Override public void onSeekTo(long position) {
+                if (nativePlayer != null) try { nativePlayer.seekTo((int) Math.max(0, position)); } catch (Exception ignored) {}
+            }
+        });
+        mediaSession.setActive(true);
+        updateMediaMetadata();
+        updateMediaPlaybackState(false);
+    }
+    private void setupPlaybackNotification() {
+        notificationManager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "پخش موسیقی", NotificationManager.IMPORTANCE_LOW);
+            channel.setDescription("کنترل پخش موسیقی AYDIN");
+            notificationManager.createNotificationChannel(channel);
+        }
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(ACTION_PLAY); filter.addAction(ACTION_PAUSE);
+        filter.addAction(ACTION_PREVIOUS); filter.addAction(ACTION_NEXT);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaActionReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(mediaActionReceiver, filter);
+        mediaReceiverRegistered = true;
+    }
+    private PendingIntent mediaAction(String action, int requestCode) {
+        Intent intent = new Intent(action).setPackage(getPackageName());
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+        return PendingIntent.getBroadcast(this, requestCode, intent, flags);
+    }
+    private void updateMediaMetadata() {
+        if (mediaSession == null) return;
+        MediaMetadata metadata = new MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, currentTitle)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, currentArtist)
+            .putString(MediaMetadata.METADATA_KEY_ALBUM, "AYDIN")
+            .build();
+        mediaSession.setMetadata(metadata);
+    }
+    private void updateMediaPlaybackState(boolean playing) {
+        if (mediaSession == null) return;
+        long position = 0;
+        long duration = 0;
+        try { if (nativePlayer != null) { position = nativePlayer.getCurrentPosition(); duration = nativePlayer.getDuration(); } } catch (Exception ignored) {}
+        long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE |
+            PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO;
+        PlaybackState state = new PlaybackState.Builder()
+            .setActions(actions)
+            .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, position, playing ? 1f : 0f)
+            .build();
+        mediaSession.setPlaybackState(state);
+        mediaSession.setActive(true);
+        showPlaybackNotification(playing);
+    }
+    private void showPlaybackNotification(boolean playing) {
+        if (notificationManager == null || mediaSession == null) return;
+        Intent openIntent = new Intent(this, MainActivity.class);
+        PendingIntent contentIntent = PendingIntent.getActivity(this, 10, openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+            ? new Notification.Builder(this, CHANNEL_ID) : new Notification.Builder(this);
+        builder.setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(currentTitle).setContentText(currentArtist)
+            .setContentIntent(contentIntent).setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setOngoing(playing).setShowWhen(false)
+            .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous, "قبلی", mediaAction(ACTION_PREVIOUS, 11)).build())
+            .addAction(new Notification.Action.Builder(playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
+                playing ? "مکث" : "پخش", mediaAction(playing ? ACTION_PAUSE : ACTION_PLAY, 12)).build())
+            .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next, "بعدی", mediaAction(ACTION_NEXT, 13)).build())
+            .setStyle(new Notification.MediaStyle().setMediaSession(mediaSession.getSessionToken()).setShowActionsInCompactView(0, 1, 2));
+        notificationManager.notify(1001, builder.build());
+    }
+    private void resumeFromMediaControls() {
+        if (nativePlayer == null) return;
+        try {
+            if (!nativePlayer.isPlaying()) nativePlayer.start();
+            audioHandler.removeCallbacks(progressTicker); audioHandler.post(progressTicker);
+            if (nativeVisualizer == null && hasVisualizerPermission()) startNativeVisualizer();
+            updateMediaPlaybackState(true);
+            if (webView != null) webView.evaluateJavascript("window.onNativeAudioResumed && window.onNativeAudioResumed()", null);
+        } catch (Exception e) { notifyAudioError(e); }
+    }
+    private void pauseFromMediaControls() {
+        if (nativePlayer == null) return;
+        try {
+            if (nativePlayer.isPlaying()) nativePlayer.pause();
+            updateMediaPlaybackState(false);
+            if (webView != null) webView.evaluateJavascript("window.onNativeAudioPaused && window.onNativeAudioPaused()", null);
+        } catch (Exception e) { Log.w("AYDIN_AUDIO", "Pause from media controls failed", e); }
+    }
+    private void sendMediaCommand(String elementId) {
+        if (webView != null) webView.post(() -> webView.evaluateJavascript(
+            "document.getElementById('" + elementId + "') && document.getElementById('" + elementId + "').click()", null));
     }
 
     private void applyAudioEffects() {
@@ -355,6 +497,7 @@ public class MainActivity extends Activity {
     }
     private void releaseNativeAudio() {
         audioHandler.removeCallbacks(progressTicker);
+        if (notificationManager != null) notificationManager.cancel(1001);
         if (nativeVisualizer != null) { try { nativeVisualizer.setEnabled(false); nativeVisualizer.release(); } catch (Exception ignored) {} nativeVisualizer = null; }
         if (nativeEq != null) { try { nativeEq.release(); } catch (Exception ignored) {} nativeEq = null; }
         if (nativeVirtualizer != null) { try { nativeVirtualizer.release(); } catch (Exception ignored) {} nativeVirtualizer = null; }
@@ -380,6 +523,9 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (fileCallback != null) { fileCallback.onReceiveValue(null); fileCallback = null; }
         releaseNativeAudio();
+        if (mediaReceiverRegistered) { try { unregisterReceiver(mediaActionReceiver); } catch (Exception ignored) {} mediaReceiverRegistered = false; }
+        if (mediaSession != null) { mediaSession.setActive(false); mediaSession.release(); mediaSession = null; }
+        if (notificationManager != null) notificationManager.cancel(1001);
         if (webView != null) { webView.destroy(); webView = null; }
         super.onDestroy();
     }
