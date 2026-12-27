@@ -22,8 +22,6 @@ jobs:
           mkdir -p app/src/main/java/com/aydin/webview
           cp android-patch/MainActivity.java app/src/main/java/com/aydin/webview/MainActivity.java
           cp android-patch/AndroidManifest.xml app/src/main/AndroidManifest.xml
-          mkdir -p app/src/main/res/drawable-nodpi
-          cp android-patch/aydin_icon.webp app/src/main/res/drawable-nodpi/aydin_icon.webp
           python3 android-patch/patch_audio.py
       - name: Validate embedded JavaScript
         run: |
