@@ -105,8 +105,10 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == AUDIO_PERMISSION_REQUEST) {
-            if (hasAudioPermission()) sendLibraryToPage();
-            else if (webView != null) webView.evaluateJavascript("window.onAndroidLibraryDenied && window.onAndroidLibraryDenied()", null);
+            if (hasAudioPermission()) {
+                sendLibraryToPage();
+                if (nativePlayer != null && nativePlayer.isPlaying() && hasVisualizerPermission()) startNativeVisualizer();
+            } else if (webView != null) webView.evaluateJavascript("window.onAndroidLibraryDenied && window.onAndroidLibraryDenied()", null);
         }
     }
     private JSONArray queryAudio() {
@@ -140,6 +142,15 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void requestPermission() { runOnUiThread(() -> requestAudioPermissionIfNeeded()); }
         @JavascriptInterface public void playAudio(String uriText) { runOnUiThread(() -> startNativeAudio(uriText)); }
         @JavascriptInterface public void pauseAudio() { runOnUiThread(() -> { if (nativePlayer != null) try { nativePlayer.pause(); if (webView != null) webView.evaluateJavascript("window.onNativeAudioPaused && window.onNativeAudioPaused()", null); } catch (Exception ignored) {} }); }
+        @JavascriptInterface public void resumeAudio() { runOnUiThread(() -> {
+            if (nativePlayer != null) try {
+                if (!nativePlayer.isPlaying()) nativePlayer.start();
+                audioHandler.removeCallbacks(progressTicker);
+                audioHandler.post(progressTicker);
+                if (webView != null) webView.evaluateJavascript("window.onNativeAudioResumed && window.onNativeAudioResumed()", null);
+                if (nativeVisualizer == null && hasVisualizerPermission()) startNativeVisualizer();
+            } catch (Exception e) { notifyAudioError(e); }
+        }); }
         @JavascriptInterface public void seekAudio(int positionMs) { runOnUiThread(() -> { if (nativePlayer != null) try { nativePlayer.seekTo(Math.max(0, positionMs)); } catch (Exception ignored) {} }); }
         @JavascriptInterface public void releaseAudio() { runOnUiThread(() -> releaseNativeAudio()); }
         @JavascriptInterface public void shareAudio(String uriText, String title) {
@@ -279,6 +290,7 @@ public class MainActivity extends Activity {
         } catch (Exception e) { Log.w("AYDIN_AUDIO", "Audio effect setup failed", e); }
     }
     private void startNativeVisualizer() {
+        if (nativePlayer == null || !hasVisualizerPermission()) return;
         try {
             if (nativeVisualizer != null) { nativeVisualizer.release(); nativeVisualizer = null; }
             nativeVisualizer = new Visualizer(nativePlayer.getAudioSessionId());
