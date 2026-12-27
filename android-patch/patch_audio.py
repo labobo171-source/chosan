@@ -59,7 +59,7 @@ new = """        playPauseBtn.addEventListener('click', async () => {
             }
             if (window.AydinAndroid) {
                 if (isPlaying) AydinAndroid.pauseAudio();
-                else AydinAndroid.playAudio(String(playlist[currentTrackIdx].url));
+                else AydinAndroid.resumeAudio();
                 return;
             }
             if (!realAudio.src) return;
@@ -94,6 +94,10 @@ callbacks = """
         };
         window.onNativeAudioPaused = function() {
             isPlaying = false;
+            updatePlayIcon();
+        };
+        window.onNativeAudioResumed = function() {
+            isPlaying = true;
             updatePlayIcon();
         };
         window.onNativeAudioCompleted = function() {
