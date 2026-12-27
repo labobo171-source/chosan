@@ -221,7 +221,7 @@ print("Patched native effects and spectrum controls")
 search_markup = """            <div class="relative mb-3">
                 <input id="librarySearchInput" type="search" placeholder="جستجو بین آهنگ‌ها..."
                     aria-label="جستجو در کتابخانه"
-                    class="w-full rounded-xl bg-white/5 border border-white/15 px-4 py-3 text-sm text-white placeholder-blue-200/50 outline-none focus:border-cyan-400/70"
+                    class="w-full min-h-14 rounded-2xl bg-white/7 border border-cyan-300/25 px-5 py-4 text-base text-white placeholder-blue-200/60 outline-none focus:border-cyan-400/80 focus:ring-2 focus:ring-cyan-400/15"
                     autocomplete="off" />
             </div>
 """
