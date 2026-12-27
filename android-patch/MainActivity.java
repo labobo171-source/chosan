@@ -450,12 +450,10 @@ public class MainActivity extends Activity {
             nativeVirtualizer.setStrength((short) virtualizerStrength);
             nativeVirtualizer.setEnabled(fxSpeakers || fxSurround);
 
-            // Keep perceived loudness close to the user's volume setting while
-            // retaining modest headroom for bass and spatial processing.
-            float headroom = (fxSpeakers && fxSurround) ? 0.92f
-                : (fxSpeakers || fxSurround) ? 0.96f
-                : fxTreble ? 0.98f : 1.0f;
-            float output = (volumePercent / 100f) * headroom;
+            // Do not lower the user's playback volume when effects are enabled.
+            // Keep the player output at the requested volume; effect processors
+            // remain responsible for their own signal shaping.
+            float output = volumePercent / 100f;
             nativePlayer.setVolume(output, output);
         } catch (Exception e) { Log.w("AYDIN_AUDIO", "Audio effect setup failed", e); }
     }
