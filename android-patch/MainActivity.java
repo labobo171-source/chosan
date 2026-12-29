@@ -438,8 +438,10 @@ public class MainActivity extends Activity {
             for (short i = 0; i < bands; i++) {
                 int[] freq = nativeEq.getBandFreqRange(i);
                 int hz = (freq[0] + freq[1]) / 2;
-                // A gentle low-frequency contour keeps bass warm without booming.
-                int requestedDb = softBassEnabled && hz < 250 ? 2 : 0;
+                // Apply the amplifier gain across every EQ band so the boost is
+                // audible even on devices whose LoudnessEnhancer implementation is ineffective.
+                // The soft-bass contour is added only to the low-frequency bands.
+                int requestedDb = amplifierGainDb + (softBassEnabled && hz < 250 ? 2 : 0);
                 int level = Math.max(range[0], Math.min(range[1], requestedDb * 100));
                 nativeEq.setBandLevel(i, (short) level);
             }
@@ -455,17 +457,12 @@ public class MainActivity extends Activity {
                 try { nativeVirtualizer.setEnabled(false); } catch (Exception ignored) {}
             }
 
-            // User-controlled software amplifier: 0 to +6 dB.
-            try {
-                if (nativeAmplifier == null) nativeAmplifier = new LoudnessEnhancer(session);
-                nativeAmplifier.setTargetGain(amplifierGainDb * 100);
-                nativeAmplifier.setEnabled(amplifierGainDb > 0);
-            } catch (Exception amplifierError) {
-                Log.w("AYDIN_AUDIO", "Software amplifier unavailable; continuing without it", amplifierError);
-                if (nativeAmplifier != null) {
-                    try { nativeAmplifier.setEnabled(false); nativeAmplifier.release(); } catch (Exception ignored) {}
-                    nativeAmplifier = null;
-                }
+            // Equalizer bands above provide the software gain. Disable the
+            // optional platform LoudnessEnhancer to avoid double amplification
+            // and inconsistent OEM effect implementations.
+            if (nativeAmplifier != null) {
+                try { nativeAmplifier.setEnabled(false); nativeAmplifier.release(); } catch (Exception ignored) {}
+                nativeAmplifier = null;
             }
 
             // Do not lower the user's playback volume when effects are enabled.
