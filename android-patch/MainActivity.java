@@ -75,7 +75,7 @@ public class MainActivity extends Activity {
     private BassBoost nativeBassBoost;
     private LoudnessEnhancer nativeAmplifier;
     private Visualizer nativeVisualizer;
-    private boolean softBassEnabled = false;
+    private boolean softBassEnabled = false, threeDSoundEnabled = false;
     private int amplifierGainDb = 0, volumePercent = 80;
     private final Handler audioHandler = new Handler(Looper.getMainLooper());
     private final Runnable progressTicker = new Runnable() {
@@ -250,6 +250,10 @@ public class MainActivity extends Activity {
         }); }
         @JavascriptInterface public void setSoftBass(boolean enabled) { runOnUiThread(() -> {
             softBassEnabled = enabled;
+            applyAudioEffects();
+        }); }
+        @JavascriptInterface public void set3dSound(boolean enabled) { runOnUiThread(() -> {
+            threeDSoundEnabled = enabled;
             applyAudioEffects();
         }); }
         @JavascriptInterface public void setVolume(int value) { runOnUiThread(() -> {
@@ -442,8 +446,9 @@ public class MainActivity extends Activity {
 
             nativeBassBoost.setStrength((short) (softBassEnabled ? 300 : 0));
             nativeBassBoost.setEnabled(softBassEnabled);
-            nativeVirtualizer.setStrength((short) 0);
-            nativeVirtualizer.setEnabled(false);
+            // Optional 3D spatial widening; availability and effect strength depend on the device.
+            nativeVirtualizer.setStrength((short) (threeDSoundEnabled ? 650 : 0));
+            nativeVirtualizer.setEnabled(threeDSoundEnabled);
 
             // User-controlled software amplifier: 0 to +6 dB.
             try {
