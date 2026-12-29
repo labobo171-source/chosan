@@ -366,3 +366,61 @@ s = s.replace("            showToast(track.fav ? 'به علاقه‌مندی‌�
               "            showToast(track.fav ? 'به علاقه‌مندی‌ها اضافه شد' : 'از علاقه‌مندی‌ها حذف شد');\n            renderLists();", 1);
 p.write_text(s, encoding="utf-8")
 print("Patched library search and track action buttons")
+
+
+# Replace the three legacy 3D effect pills with one amplifier and a smooth-bass control.
+ui_patch = r"""
+<script>
+(function () {
+    const oldButtons = Array.from(document.querySelectorAll('#fxSpeakers, #fxSurround, #fxTreble'));
+    const host = oldButtons.length ? oldButtons[0].parentElement : document.body;
+    oldButtons.forEach(button => button.remove());
+
+    const panel = document.createElement('section');
+    panel.id = 'aydin-audio-enhancer';
+    panel.style.cssText = 'margin:16px 0;padding:16px;border:1px solid rgba(103,232,249,.22);border-radius:18px;background:rgba(15,23,42,.72);color:#fff;';
+    panel.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px">
+        <div>
+          <div style="font-size:16px;font-weight:700">آمپلی‌فایر صدا</div>
+          <div style="font-size:12px;color:#a5b4fc;margin-top:3px">تقویت صدای خروجی از ۰ تا ۶ دسی‌بل</div>
+        </div>
+        <output id="aydin-amp-value" style="font-weight:700;color:#67e8f9">۰ dB</output>
+      </div>
+      <input id="aydin-amp-slider" type="range" min="0" max="6" step="1" value="0"
+        aria-label="قدرت آمپلی‌فایر" style="width:100%;accent-color:#22d3ee">
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;margin-top:3px"><span>خاموش</span><span>+۶ dB</span></div>
+      <button id="aydin-soft-bass" type="button" aria-pressed="false"
+        style="margin-top:16px;width:100%;padding:12px;border-radius:12px;border:1px solid rgba(103,232,249,.3);background:rgba(30,41,59,.9);color:#e2e8f0;font-weight:600">
+        نرم‌کننده بیس: خاموش
+      </button>
+      <div style="font-size:11px;color:#94a3b8;margin-top:8px">بیس ملایم و کنترل‌شده، بدون تقویت شدید فرکانس‌های پایین</div>
+    `;
+    host.appendChild(panel);
+
+    const slider = panel.querySelector('#aydin-amp-slider');
+    const value = panel.querySelector('#aydin-amp-value');
+    slider.addEventListener('input', function () {
+        const gain = Math.max(0, Math.min(6, Number(this.value) || 0));
+        value.textContent = (gain === 0 ? '۰' : '+' + gain) + ' dB';
+        if (window.AydinAndroid && AydinAndroid.setAmplifier) AydinAndroid.setAmplifier(gain);
+    });
+
+    const softBass = panel.querySelector('#aydin-soft-bass');
+    softBass.addEventListener('click', function () {
+        const enabled = this.getAttribute('aria-pressed') !== 'true';
+        this.setAttribute('aria-pressed', String(enabled));
+        this.textContent = 'نرم‌کننده بیس: ' + (enabled ? 'روشن' : 'خاموش');
+        this.style.background = enabled ? 'rgba(8,145,178,.28)' : 'rgba(30,41,59,.9)';
+        this.style.borderColor = enabled ? 'rgba(103,232,249,.8)' : 'rgba(103,232,249,.3)';
+        if (window.AydinAndroid && AydinAndroid.setSoftBass) AydinAndroid.setSoftBass(enabled);
+    });
+})();
+</script>
+"""
+if "</body>" in s:
+    s = s.replace("</body>", ui_patch + "\\n</body>", 1)
+else:
+    s += ui_patch
+p.write_text(s, encoding="utf-8")
+print("Replaced legacy 3D controls with amplifier and smooth-bass controls")
