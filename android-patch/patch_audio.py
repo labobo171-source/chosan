@@ -419,7 +419,7 @@ ui_patch = r"""
 </script>
 """
 if "</body>" in s:
-    s = s.replace("</body>", ui_patch + "\\n</body>", 1)
+    s = s.replace("</body>", ui_patch + "\n</body>", 1)
 else:
     s += ui_patch
 p.write_text(s, encoding="utf-8")
