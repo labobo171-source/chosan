@@ -75,8 +75,8 @@ public class MainActivity extends Activity {
     private BassBoost nativeBassBoost;
     private LoudnessEnhancer nativeAmplifier;
     private Visualizer nativeVisualizer;
-    private boolean fxSpeakers = true, fxSurround = false, fxTreble = true;
-    private int bassDb = 3, midDb = 1, trebleDb = 4, volumePercent = 80;
+    private boolean softBassEnabled = false;
+    private int amplifierGainDb = 0, volumePercent = 80;
     private final Handler audioHandler = new Handler(Looper.getMainLooper());
     private final Runnable progressTicker = new Runnable() {
         @Override public void run() {
@@ -244,16 +244,12 @@ public class MainActivity extends Activity {
                 } catch (Exception e) { Log.e("AYDIN_DELETE", "Audio delete request failed", e); }
             });
         }
-        @JavascriptInterface public void setEffect(String name, boolean enabled) { runOnUiThread(() -> {
-            if ("speakers".equals(name)) fxSpeakers = enabled;
-            else if ("surround".equals(name)) fxSurround = enabled;
-            else if ("treble".equals(name)) fxTreble = enabled;
+        @JavascriptInterface public void setAmplifier(int gainDb) { runOnUiThread(() -> {
+            amplifierGainDb = Math.max(0, Math.min(6, gainDb));
             applyAudioEffects();
         }); }
-        @JavascriptInterface public void setEq(String band, int value) { runOnUiThread(() -> {
-            if ("bass".equals(band)) bassDb = value;
-            else if ("mid".equals(band)) midDb = value;
-            else if ("treble".equals(band)) trebleDb = value;
+        @JavascriptInterface public void setSoftBass(boolean enabled) { runOnUiThread(() -> {
+            softBassEnabled = enabled;
             applyAudioEffects();
         }); }
         @JavascriptInterface public void setVolume(int value) { runOnUiThread(() -> {
@@ -438,27 +434,22 @@ public class MainActivity extends Activity {
             for (short i = 0; i < bands; i++) {
                 int[] freq = nativeEq.getBandFreqRange(i);
                 int hz = (freq[0] + freq[1]) / 2;
-                int requestedDb = hz < 250 ? Math.min(3, bassDb)
-                    : hz < 2500 ? midDb : (fxTreble ? Math.min(4, trebleDb) : 0);
+                // A gentle low-frequency contour keeps bass warm without booming.
+                int requestedDb = softBassEnabled && hz < 250 ? 2 : 0;
                 int level = Math.max(range[0], Math.min(range[1], requestedDb * 100));
                 nativeEq.setBandLevel(i, (short) level);
             }
 
-            // Strong but deliberately below the hardware maximum to reduce harshness.
-            nativeBassBoost.setStrength((short) (fxSpeakers ? 650 : 0));
-            nativeBassBoost.setEnabled(fxSpeakers);
-            int virtualizerStrength = fxSurround ? 850 : (fxSpeakers ? 650 : 0);
-            if (fxSurround && fxSpeakers) virtualizerStrength = 950;
-            nativeVirtualizer.setStrength((short) virtualizerStrength);
-            nativeVirtualizer.setEnabled(fxSpeakers || fxSurround);
+            nativeBassBoost.setStrength((short) (softBassEnabled ? 300 : 0));
+            nativeBassBoost.setEnabled(softBassEnabled);
+            nativeVirtualizer.setStrength((short) 0);
+            nativeVirtualizer.setEnabled(false);
 
-            // Software amplifier linked to the two 3D effects.
-            // LoudnessEnhancer gain is expressed in millibels (400 = +4 dB).
+            // User-controlled software amplifier: 0 to +6 dB.
             try {
                 if (nativeAmplifier == null) nativeAmplifier = new LoudnessEnhancer(session);
-                boolean spatialEffectsEnabled = fxSpeakers || fxSurround;
-                nativeAmplifier.setTargetGain(spatialEffectsEnabled ? 400 : 0);
-                nativeAmplifier.setEnabled(spatialEffectsEnabled);
+                nativeAmplifier.setTargetGain(amplifierGainDb * 100);
+                nativeAmplifier.setEnabled(amplifierGainDb > 0);
             } catch (Exception amplifierError) {
                 Log.w("AYDIN_AUDIO", "Software amplifier unavailable; continuing without it", amplifierError);
                 if (nativeAmplifier != null) {
