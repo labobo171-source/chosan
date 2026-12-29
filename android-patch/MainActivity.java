@@ -446,9 +446,14 @@ public class MainActivity extends Activity {
 
             nativeBassBoost.setStrength((short) (softBassEnabled ? 300 : 0));
             nativeBassBoost.setEnabled(softBassEnabled);
-            // Optional 3D spatial widening; availability and effect strength depend on the device.
-            nativeVirtualizer.setStrength((short) (threeDSoundEnabled ? 650 : 0));
-            nativeVirtualizer.setEnabled(threeDSoundEnabled);
+            // Optional 3D spatial widening; isolate device-specific failures so other effects still work.
+            try {
+                nativeVirtualizer.setStrength((short) (threeDSoundEnabled ? 650 : 0));
+                nativeVirtualizer.setEnabled(threeDSoundEnabled);
+            } catch (Exception virtualizerError) {
+                Log.w("AYDIN_AUDIO", "3D sound is not supported by this device", virtualizerError);
+                try { nativeVirtualizer.setEnabled(false); } catch (Exception ignored) {}
+            }
 
             // User-controlled software amplifier: 0 to +6 dB.
             try {
