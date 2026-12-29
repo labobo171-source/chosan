@@ -27,6 +27,7 @@ import android.media.AudioAttributes;
 import android.media.audiofx.Equalizer;
 import android.media.audiofx.Virtualizer;
 import android.media.audiofx.BassBoost;
+import android.media.audiofx.LoudnessEnhancer;
 import android.media.audiofx.Visualizer;
 import android.os.Handler;
 import android.os.Looper;
@@ -72,6 +73,7 @@ public class MainActivity extends Activity {
     private Equalizer nativeEq;
     private Virtualizer nativeVirtualizer;
     private BassBoost nativeBassBoost;
+    private LoudnessEnhancer nativeAmplifier;
     private Visualizer nativeVisualizer;
     private boolean fxSpeakers = true, fxSurround = false, fxTreble = true;
     private int bassDb = 3, midDb = 1, trebleDb = 4, volumePercent = 80;
@@ -450,6 +452,21 @@ public class MainActivity extends Activity {
             nativeVirtualizer.setStrength((short) virtualizerStrength);
             nativeVirtualizer.setEnabled(fxSpeakers || fxSurround);
 
+            // Software amplifier linked to the two 3D effects.
+            // LoudnessEnhancer gain is expressed in millibels (400 = +4 dB).
+            try {
+                if (nativeAmplifier == null) nativeAmplifier = new LoudnessEnhancer(session);
+                boolean spatialEffectsEnabled = fxSpeakers || fxSurround;
+                nativeAmplifier.setTargetGain(spatialEffectsEnabled ? 400 : 0);
+                nativeAmplifier.setEnabled(spatialEffectsEnabled);
+            } catch (Exception amplifierError) {
+                Log.w("AYDIN_AUDIO", "Software amplifier unavailable; continuing without it", amplifierError);
+                if (nativeAmplifier != null) {
+                    try { nativeAmplifier.setEnabled(false); nativeAmplifier.release(); } catch (Exception ignored) {}
+                    nativeAmplifier = null;
+                }
+            }
+
             // Do not lower the user's playback volume when effects are enabled.
             // Keep the player output at the requested volume; effect processors
             // remain responsible for their own signal shaping.
@@ -513,6 +530,7 @@ public class MainActivity extends Activity {
         if (nativeEq != null) { try { nativeEq.release(); } catch (Exception ignored) {} nativeEq = null; }
         if (nativeVirtualizer != null) { try { nativeVirtualizer.release(); } catch (Exception ignored) {} nativeVirtualizer = null; }
         if (nativeBassBoost != null) { try { nativeBassBoost.release(); } catch (Exception ignored) {} nativeBassBoost = null; }
+        if (nativeAmplifier != null) { try { nativeAmplifier.setEnabled(false); nativeAmplifier.release(); } catch (Exception ignored) {} nativeAmplifier = null; }
         if (nativePlayer != null) {
             try { nativePlayer.reset(); } catch (Exception ignored) {}
             try { nativePlayer.release(); } catch (Exception ignored) {}
