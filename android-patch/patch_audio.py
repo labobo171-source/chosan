@@ -373,13 +373,20 @@ ui_patch = r"""
 <script>
 (function () {
     const oldButtons = Array.from(document.querySelectorAll('#fxSpeakers, #fxSurround, #fxTreble'));
-    const host = oldButtons.length ? oldButtons[0].parentElement : document.body;
+    const firstOld = oldButtons[0] || null;
+    // Put the new controls in the existing audio-effects section, not beside the player.
+    const effectsSection = firstOld && (
+        firstOld.closest('#effects, #audioEffects, #effectsSection, [data-section="effects"], .effects-section') ||
+        firstOld.closest('section')
+    );
+    const host = effectsSection || (firstOld ? firstOld.parentElement : document.body);
     oldButtons.forEach(button => button.remove());
 
     const panel = document.createElement('section');
     panel.id = 'aydin-audio-enhancer';
-    panel.style.cssText = 'margin:16px 0;padding:16px;border:1px solid rgba(103,232,249,.22);border-radius:18px;background:rgba(15,23,42,.72);color:#fff;';
+    panel.style.cssText = 'display:block;width:100%;max-width:100%;box-sizing:border-box;flex:0 0 100%;grid-column:1/-1;margin:16px 0;padding:16px;border:1px solid rgba(103,232,249,.22);border-radius:18px;background:rgba(15,23,42,.72);color:#fff;';
     panel.innerHTML = `
+      <div style="font-size:18px;font-weight:800;margin-bottom:14px">افکت‌های صوتی</div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px">
         <div>
           <div style="font-size:16px;font-weight:700">آمپلی‌فایر صدا</div>
@@ -395,8 +402,18 @@ ui_patch = r"""
         نرم‌کننده بیس: خاموش
       </button>
       <div style="font-size:11px;color:#94a3b8;margin-top:8px">بیس ملایم و کنترل‌شده، بدون تقویت شدید فرکانس‌های پایین</div>
+      <button id="aydin-3d-sound" type="button" aria-pressed="false"
+        style="margin-top:14px;width:100%;padding:12px;border-radius:12px;border:1px solid rgba(103,232,249,.3);background:rgba(30,41,59,.9);color:#e2e8f0;font-weight:600">
+        صدای سه‌بعدی: خاموش
+      </button>
+      <div style="font-size:11px;color:#94a3b8;margin-top:8px">پهن‌سازی فضایی صدا با افکت سه‌بعدی دستگاه</div>
     `;
-    host.appendChild(panel);
+    if (host && host !== document.body) {
+        host.appendChild(panel);
+    } else {
+        const tab = document.querySelector('#effects, #audioEffects, #effectsSection, [data-section="effects"], .effects-section');
+        (tab || document.body).appendChild(panel);
+    }
 
     const slider = panel.querySelector('#aydin-amp-slider');
     const value = panel.querySelector('#aydin-amp-value');
@@ -406,15 +423,19 @@ ui_patch = r"""
         if (window.AydinAndroid && AydinAndroid.setAmplifier) AydinAndroid.setAmplifier(gain);
     });
 
-    const softBass = panel.querySelector('#aydin-soft-bass');
-    softBass.addEventListener('click', function () {
-        const enabled = this.getAttribute('aria-pressed') !== 'true';
-        this.setAttribute('aria-pressed', String(enabled));
-        this.textContent = 'نرم‌کننده بیس: ' + (enabled ? 'روشن' : 'خاموش');
-        this.style.background = enabled ? 'rgba(8,145,178,.28)' : 'rgba(30,41,59,.9)';
-        this.style.borderColor = enabled ? 'rgba(103,232,249,.8)' : 'rgba(103,232,249,.3)';
-        if (window.AydinAndroid && AydinAndroid.setSoftBass) AydinAndroid.setSoftBass(enabled);
-    });
+    function bindToggle(id, bridgeMethod, label) {
+        const button = panel.querySelector('#' + id);
+        button.addEventListener('click', function () {
+            const enabled = this.getAttribute('aria-pressed') !== 'true';
+            this.setAttribute('aria-pressed', String(enabled));
+            this.textContent = label + ': ' + (enabled ? 'روشن' : 'خاموش');
+            this.style.background = enabled ? 'rgba(8,145,178,.28)' : 'rgba(30,41,59,.9)';
+            this.style.borderColor = enabled ? 'rgba(103,232,249,.8)' : 'rgba(103,232,249,.3)';
+            if (window.AydinAndroid && AydinAndroid[bridgeMethod]) AydinAndroid[bridgeMethod](enabled);
+        });
+    }
+    bindToggle('aydin-soft-bass', 'setSoftBass', 'نرم‌کننده بیس');
+    bindToggle('aydin-3d-sound', 'set3dSound', 'صدای سه‌بعدی');
 })();
 </script>
 """
