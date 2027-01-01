@@ -214,7 +214,7 @@ public class MainActivity extends Activity {
     private void shareTrack(Track t){try{Intent i=new Intent(Intent.ACTION_SEND);i.setType("audio/*");i.putExtra(Intent.EXTRA_STREAM,t.uri);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(i,"اشتراک‌گذاری آهنگ"));}catch(Exception e){toast("اشتراک‌گذاری ممکن نیست");}}
     private void deleteTrack(Track t){
         try{int n=getContentResolver().delete(t.uri,null,null);if(n>0){if(player!=null&&current>=0&&tracks.get(current).id==t.id)releasePlayer();loadTracks();}}
-        catch(RecoverableSecurityException e){if(Build.VERSION.SDK_INT>=29)startIntentSenderForResult(e.getUserAction().getActionIntent().getIntentSender(),30,null,0,0,0);}
+        catch(RecoverableSecurityException e){if(Build.VERSION.SDK_INT>=29){try{startIntentSenderForResult(e.getUserAction().getActionIntent().getIntentSender(),30,null,0,0,0);}catch(android.content.IntentSender.SendIntentException sendError){toast("درخواست تأیید حذف اجرا نشد");}}}
         catch(Exception e){toast("حذف فایل مجاز نیست");}
     }
     @Override protected void onActivityResult(int req,int res,Intent data){super.onActivityResult(req,res,data);if(req==30&&res==RESULT_OK)loadTracks();}
